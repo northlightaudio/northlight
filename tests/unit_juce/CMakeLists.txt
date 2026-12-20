@@ -5,6 +5,7 @@ add_executable(northlight_juce_tests
     ../unit/NoAssertDialogs.cpp
     ../unit/StackReport.cpp
     JuceStreamReaderTests.cpp
+    Mp3AudioFormatTests.cpp
     PeakStoreTests.cpp
     AudioCallbackTests.cpp
     ProjectSessionTests.cpp
@@ -120,6 +121,9 @@ add_dependencies(northlight_juce_tests northlight_plugin_scan)
 
 # Test material shared by the test targets (tests/support).
 target_include_directories(northlight_juce_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/../support")
+# Encoded media the tests cannot make themselves (data/README.md).
+target_compile_definitions(northlight_juce_tests PRIVATE
+    NORTHLIGHT_TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data")
 
 include(Catch)
 catch_discover_tests(northlight_juce_tests)

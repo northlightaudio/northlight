@@ -4,6 +4,7 @@
 #include "app/MainWindow.h"
 #include "app/ProjectSession.h"
 #include "audio/AudioDeviceLayer.h"
+#include "audio/MediaFormats.h"
 #include "core/Command.h"
 #include "core/Comping.h"
 #include "core/ProjectJson.h"
@@ -251,7 +252,7 @@ void takesDemo(LaunchRun& r, Args& a)
 {
     std::vector<core::AudioClip> passes;
     juce::AudioFormatManager formats;
-    formats.registerBasicFormats();
+    audio::registerMediaFormats(formats);
     const double rate = r.session.project().sampleRate;
     while (const auto* arg = a.value())
     {

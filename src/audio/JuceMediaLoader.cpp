@@ -1,6 +1,7 @@
 #include "audio/JuceMediaLoader.h"
 
 #include "audio/JuceStreamReader.h"
+#include "audio/MediaFormats.h"
 #include "engine/Resampling.h"
 #include "engine/rt/RealtimeGuard.h"
 
@@ -37,7 +38,7 @@ std::int64_t JuceMediaLoader::Info::lengthAt(double rate) const noexcept
 JuceMediaLoader::JuceMediaLoader(engine::DiskThread& disk, bool alwaysInMemory)
     : disk_(disk), alwaysInMemory_(alwaysInMemory)
 {
-    formats_.registerBasicFormats();
+    registerMediaFormats(formats_);
 }
 
 juce::String JuceMediaLoader::supportedExtensions() const

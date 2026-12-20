@@ -26,8 +26,13 @@ add_library(northlight_audio_device STATIC
     JuceMediaLoader.cpp
     JuceStreamReader.h
     JuceStreamReader.cpp
+    MediaFormats.h
+    MediaFormats.cpp
+    Mp3AudioFormat.h
+    Mp3AudioFormat.cpp
     PeakStore.h
     PeakStore.cpp)
 
 target_link_libraries(northlight_audio_device PUBLIC northlight_audio northlight_engine northlight_juce)
+target_include_directories(northlight_audio_device SYSTEM PRIVATE "${minimp3_SOURCE_DIR}")
 northlight_precompile(northlight_audio_device JUCE)

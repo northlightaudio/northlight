@@ -313,6 +313,15 @@ the status bar's dropout count.
 Sample-rate conversion on load is a stateless Hermite resampler with no lookback
 delay, so imported media stays aligned to the sample.
 
+Every `juce::AudioFormatManager` that opens media is filled by
+`audio::registerMediaFormats`: JUCE's WAV, AIFF, FLAC and Ogg readers, and MP3 through
+`audio::Mp3AudioFormat` (minimp3). Streaming, waveform blocks and the resampling
+reader all read at arbitrary positions, so a reader must give the same samples at a
+position whether it got there by reading on or by seeking. minimp3 seeks to the exact
+sample through a frame index and trims the encoder delay and padding a LAME/Xing
+header records, so sample 0 is the first sample the encoder was given. JUCE's
+Windows Media codec is turned off (`JUCE_USE_WINDOWS_MEDIA_FORMAT=0`).
+
 Waveform peaks are min/max mipmaps built on a background thread at the project rate
 and cached beside the media. The finest level is 256 samples per bin, so zoomed in
 past that the peak store also decodes the visible part of the file in 65536-sample

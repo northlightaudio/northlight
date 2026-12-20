@@ -154,4 +154,6 @@ behind whatever the user is doing, and clicks land there instead. Instead:
   summary. A commit that changes a real-time path says so in the body and names what
   makes it safe.
 - Do not commit or push unless the user asks.
-- Never commit `build/`, SDKs, generated media or test recordings.
+- Never commit `build/`, SDKs, generated media or test recordings. The exception is
+  small encoded test inputs the tests cannot make themselves, kept in
+  `tests/unit_juce/data/` with the commands that made them in its README.

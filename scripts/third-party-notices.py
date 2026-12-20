@@ -33,6 +33,7 @@ ENTRIES = [
     ("Signalsmith Stretch", "Clip time-stretch and pitch-shift", "MIT", "signalsmith_stretch-src/LICENSE.txt", None),
     ("Signalsmith Linear", "FFT and STFT for Signalsmith Stretch", "MIT", "signalsmith-linear-src/LICENSE.txt", None),
     ("JSON for Modern C++ (nlohmann/json)", "Project files", "MIT", "nlohmann_json-src/LICENSE.MIT", None),
+    ("minimp3", "Reading MP3", "CC0 1.0 Universal (public domain dedication)", "minimp3-src/LICENSE", None),
     ("libFLAC (bundled with JUCE)", "Reading and writing FLAC", "BSD 3-clause",
      JUCE + "juce_audio_formats/codecs/flac/Flac Licence.txt", None),
     ("Ogg Vorbis (bundled with JUCE)", "Reading and writing Ogg Vorbis", "BSD 3-clause",

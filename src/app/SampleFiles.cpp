@@ -1,5 +1,6 @@
 #include "app/SampleFiles.h"
 
+#include "audio/MediaFormats.h"
 #include "engine/rt/RealtimeGuard.h"
 
 #include <algorithm>
@@ -9,7 +10,7 @@ namespace northlight
 
 SampleFiles::SampleFiles()
 {
-    formats_.registerBasicFormats();
+    audio::registerMediaFormats(formats_);
 }
 
 std::shared_ptr<const plugins::sampler::Sample> SampleFiles::load(const std::string& path, std::string& error)

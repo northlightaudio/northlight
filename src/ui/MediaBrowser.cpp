@@ -1,5 +1,6 @@
 #include "ui/MediaBrowser.h"
 
+#include "audio/MediaFormats.h"
 #include "ui/Db.h"
 #include "ui/MediaFiles.h"
 #include "ui/NorthlightLookAndFeel.h"
@@ -102,7 +103,7 @@ std::vector<MediaBrowser::Entry> MediaBrowser::list(const juce::File& folder,
     std::sort(files.begin(), files.end(), byName);
     // The headers: length, rate and channels.
     juce::AudioFormatManager formats;
-    formats.registerBasicFormats();
+    audio::registerMediaFormats(formats);
     for (auto& f : files)
     {
         if (cancelled())

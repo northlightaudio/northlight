@@ -1,6 +1,7 @@
 #include "audio/PeakStore.h"
 
 #include "audio/JuceStreamReader.h"
+#include "audio/MediaFormats.h"
 #include "engine/rt/RealtimeGuard.h"
 
 #include <algorithm>
@@ -12,7 +13,7 @@ namespace northlight::audio
 
 PeakStore::PeakStore() : juce::Thread("northlight peaks")
 {
-    formats_.registerBasicFormats();
+    registerMediaFormats(formats_);
     startThread(juce::Thread::Priority::low);
 }
 

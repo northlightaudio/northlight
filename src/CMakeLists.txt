@@ -34,6 +34,9 @@ target_compile_definitions(northlight_juce PUBLIC
     JUCE_PLUGINHOST_AU=0
     JUCE_PLUGINHOST_LADSPA=0
     JUCE_MODAL_LOOPS_PERMITTED=0
+    # MP3 comes from audio/Mp3AudioFormat (minimp3); the Windows Media codec seeks
+    # inexactly and ignores encoder delay (docs/decisions.md).
+    JUCE_USE_WINDOWS_MEDIA_FORMAT=0
     JUCE_STRICT_REFCOUNTEDPOINTER=1)
 
 if(NORTHLIGHT_ASIO_EXTERNAL_SDK)

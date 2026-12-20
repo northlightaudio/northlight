@@ -17,6 +17,14 @@ release is made, the Unreleased section becomes that release.
   Nothing in it loops: the strings' loudness, the filter and the pitch wander over
   seconds or minutes. It has its own long reverb with shimmer, and nine presets.
 
+### Fixed
+
+- MP3 files play in time from any position and their waveforms match what plays.
+  They used to drift by up to a tenth of a second when playback started anywhere
+  but the start (variable-bitrate files could go silent), and every MP3 sat about
+  40 ms late against the grid. Waveform caches of every file are rebuilt
+  once. MP3 import now works on Linux too.
+
 ## 0.1.0-beta.2 - 2026-11-02
 
 The second beta adds a Linux build. Windows users get nothing new beyond the

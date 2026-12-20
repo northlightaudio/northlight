@@ -101,6 +101,14 @@ FetchContent_Declare(signalsmith_stretch
     GIT_SHALLOW    TRUE)
 FetchContent_MakeAvailable(signalsmith_stretch)
 
+# MP3 decoding (CC0, header-only): sample-accurate seeking and gapless playback,
+# which the Windows Media codec JUCE would otherwise use lacks. No release tags, so
+# pinned to a commit.
+FetchContent_Declare(minimp3
+    GIT_REPOSITORY https://github.com/lieff/minimp3.git
+    GIT_TAG        eeac2cfdd459f29581132419f870c55cb76c1ddc)
+FetchContent_MakeAvailable(minimp3)
+
 if(NORTHLIGHT_BUILD_TESTS)
     FetchContent_Declare(Catch2
         GIT_REPOSITORY https://github.com/catchorg/Catch2.git

@@ -11,7 +11,9 @@ namespace northlight::engine
 
 namespace
 {
-constexpr char magic[8] = {'N', 'L', 'P', 'E', 'A', 'K', '0', '1'};
+// 02: MP3 decodes through minimp3 (gapless, exact seeks), so peaks cached from the
+// Windows Media decoder sit ~40 ms late and are rebuilt.
+constexpr char magic[8] = {'N', 'L', 'P', 'E', 'A', 'K', '0', '2'};
 
 template <typename T> void put(std::string& out, const T& value)
 {
