@@ -1351,6 +1351,25 @@ private:
     std::string bus_, previousBus_;
 };
 
+// A MIDI track's voice input (screens/arrange.md "Voice input"): how it listens
+// and the audio input it listens to (a channel, or a stereo bus by name, as
+// SetTrackInput takes them). Like the input itself, it is not in the history.
+class SetTrackVoiceInput final : public Command
+{
+public:
+    SetTrackVoiceInput(Id trackId, VoiceInput voice, int inputChannel, std::string inputBus = {});
+    std::string name() const override { return "Set voice input"; }
+    bool undoable() const noexcept override { return false; }
+    bool apply(Project&) override;
+    bool revert(Project&) override;
+
+private:
+    Id trackId_;
+    VoiceInput voice_, previousVoice_;
+    int channel_, previousChannel_ = -1;
+    std::string bus_, previousBus_;
+};
+
 class SetTrackArmed final : public SetField<OnTrack, &Track::armed>
 {
 public:

@@ -793,3 +793,84 @@ TEST_CASE_METHOD(SessionFixture,
     CHECK_FALSE(session->isModified());
     CHECK(session->project().tracks[0].armed);
 }
+
+TEST_CASE_METHOD(SessionFixture,
+                 "Converting a hummed clip to MIDI adds a melody track after it, in one undo step",
+                 "[app][session][voice]")
+{
+    // A quiet take (-34 dBFS peaks): conversion hears it at the level of a loud one.
+    // Two notes, A3 then C4, a quarter second each, from 0.1 s of the file.
+    constexpr double rate = 48000.0;
+    std::vector<float> take(static_cast<size_t>(rate * 0.8), 0.0f);
+    double phase = 0.0;
+    for (size_t i = 0; i < take.size(); ++i)
+    {
+        const double t = static_cast<double>(i) / rate;
+        if (t < 0.1 || t >= 0.6)
+            continue;
+        const double note = t < 0.35 ? 57.0 : 60.0;
+        phase += 2.0 * 3.14159265358979 * 440.0 * std::exp2((note - 69.0) / 12.0) / rate;
+        double v = 0.0;
+        for (int k = 1; k <= 6; ++k)
+            v += std::sin(k * phase) / k;
+        take[i] = static_cast<float>(0.01 * v);
+    }
+    const auto file = media.getChildFile("Hum.wav");
+    {
+        engine::WavWriter writer;
+        REQUIRE(writer.open(file.getFullPathName().toStdString(), 1, rate));
+        REQUIRE(writer.writeInterleaved(take.data(), static_cast<int>(take.size())));
+        REQUIRE(writer.close());
+    }
+    core::Track vocal;
+    vocal.id = 1;
+    vocal.name = "Vocal";
+    session->execute(std::make_unique<core::AddTrack>(vocal));
+    core::AudioClip clip;
+    clip.id = 2;
+    clip.name = "Hum";
+    clip.mediaPath = file.getFullPathName().toStdString();
+    clip.start = 96000;       // 2 s into the song
+    clip.sourceOffset = 2400; // the clip starts 50 ms into the file
+    clip.length = static_cast<core::SamplePosition>(take.size()) - 2400;
+    session->execute(std::make_unique<core::AddClip>(1, clip));
+    const auto tracksBefore = session->project().tracks.size();
+
+    CHECK_FALSE(session->convertClipToMidi(1, 99, core::VoiceMode::hum)); // no such clip
+    REQUIRE(session->convertClipToMidi(1, 2, core::VoiceMode::hum));
+    CHECK(session->convertingToMidi());
+    for (int i = 0; i < 2500 && session->convertingToMidi(); ++i)
+    {
+        std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        session->poll();
+    }
+    REQUIRE_FALSE(session->convertingToMidi());
+
+    const auto& tracks = session->project().tracks;
+    REQUIRE(tracks.size() == tracksBefore + 2);
+    const auto& melody = tracks[1]; // right after the clip's track, its instrument after it
+    CHECK(melody.isMidi());
+    CHECK(melody.name == "Hum melody");
+    CHECK_FALSE(melody.armed);
+    CHECK(tracks[2].isInstrument());
+    CHECK(tracks[2].instrument.type == "northlight.aurora");
+    REQUIRE(melody.midiClips.size() == 1);
+    const auto& notes = melody.midiClips[0];
+    CHECK(notes.start == clip.start);
+    CHECK(notes.length == clip.length);
+    REQUIRE(notes.notes.size() == 2);
+    CHECK(notes.notes[0].note == 57);
+    CHECK(notes.notes[1].note == 60);
+    // 0.1 s into the file is 0.05 s into the clip.
+    CHECK(std::abs(notes.notes[0].start - 2400) <= 480);
+    CHECK(std::abs(notes.notes[1].start - 14400) <= 480);
+    const auto told = session->takeNotices();
+    bool converted = false;
+    for (const auto& n : told)
+        converted = converted || n.text == "Converted Hum to MIDI: 2 notes";
+    CHECK(converted);
+
+    // One undo takes the track, its instrument and the notes away.
+    session->undo();
+    CHECK(session->project().tracks.size() == tracksBefore);
+}

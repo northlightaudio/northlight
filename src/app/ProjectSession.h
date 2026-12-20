@@ -30,6 +30,7 @@
 #include <functional>
 #include <map>
 #include <memory>
+#include <mutex>
 #include <set>
 #include <string>
 #include <utility>
@@ -136,6 +137,15 @@ public:
     // Sets a clip's gain so its loudest sample peaks at `targetDb` (reads the
     // source). Returns an error message or empty.
     std::string normaliseClip(core::Id trackId, core::Id clipId, float targetDb = -0.3f);
+    // Turns the voice in an audio clip into notes (screens/arrange.md "Convert to
+    // MIDI"): a melody (hum) plays Aurora, drums (beatbox) Pulsar, on a new MIDI
+    // track after the clip's track, holding one clip in the audio clip's place,
+    // as one undo step. It listens on a background thread and poll() adds the
+    // result; a notice says how it went. Returns false when there is no such
+    // audio clip.
+    bool convertClipToMidi(core::Id trackId, core::Id clipId, core::VoiceMode mode);
+    // Whether a conversion is still listening (tests wait on it).
+    bool convertingToMidi() const noexcept { return conversions_ > 0; }
     void undo();
     void redo();
     bool canUndo() const noexcept { return undo_.canUndo(); }
@@ -702,6 +712,23 @@ private:
     // echo of it from the plugin from a move by the user); cleared with the project.
     std::map<std::pair<core::Id, int>, float> hostedSent_;
     juce::TimedCallback hostedAutomation_{[this] { playHostedAutomation(); }};
+    // Clip conversions to MIDI: listened to in the background, finished ones
+    // added by poll(). The queue is declared last, so it stops before what its
+    // jobs use goes.
+    struct Conversion
+    {
+        core::Id trackId = core::invalidId;
+        core::AudioClip clip;
+        core::VoiceMode mode = core::VoiceMode::hum;
+        std::vector<core::MidiNote> notes;
+        std::string error;
+    };
+    void finishConversion(Conversion conversion);
+    int conversions_ = 0;
+    std::atomic<bool> closing_{false}; // a conversion stops listening
+    std::mutex conversionMutex_;
+    std::vector<Conversion> conversionsDone_; // under conversionMutex_
+    engine::BackgroundQueue conversionQueue_;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(ProjectSession)
 };

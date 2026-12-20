@@ -268,6 +268,36 @@ its instrument (the five MIDI faces in `ui/strip/MidiFaces.cpp`, the rest a
 settings-rows face, design-system.md), and the shared slot menu
 (`InsertMenuRequest::midiEffect`) acts on the MIDI chain.
 
+A MIDI track can take its notes from a **voice** instead of a device
+(`Track::voice`, screens/arrange.md "Voice input"): the audio input it names
+(`inputChannel` or `inputBus`) goes through an `engine::voice::VoiceTracker`, one
+per track in the runtime cache (`RuntimeCache::voice`, made anew when the rate
+changes, so the audio thread never sees one being prepared). At the start of each
+block, after the device events are drained, the engine runs every listening
+tracker (the track armed, or monitoring on) over the block's input and puts what it
+decides into the block's live MIDI as the track's own source
+(`voiceSourceName(trackId)`), which the snapshot sets as the track's `midiSource`:
+from there monitoring, the MIDI FX, the instrument, the MIDI output and recording
+treat it as they treat a keyboard, and a keyboard no longer reaches the track. In
+**hum** mode the tracker decimates the input to about 16 kHz, runs YIN every 4 ms
+and follows notes (`HumDetector`: a start once three frames agree, a move once
+three agree on a note 0.75 of a semitone away, a new syllable on a dip and rise in
+level, an end when the voice stops or goes unpitched; octaves and the project's
+key applied); in **beatbox** mode (`BeatboxDetector`) a peak follower finds onsets
+at 1 ms and the 20 ms after each are sorted into kick, snare or hi-hat by band
+power and zero crossings. Every decision carries its lateness (how long after the
+sound it was made); the live list keeps it beside each event
+(`liveMidiLateness_`), the capture subtracts it, and the session adds the input
+side of the round trip for a voice track (`RecordSession::addMidiTrack`'s
+`earlier`), so a recorded note lands where it was sung. A tracker that stops
+listening, or changes mode, ends its note at once. Everything is preallocated in
+`prepare`, and a test runs both modes through the engine under the allocation hook.
+An audio clip's Convert to MIDI runs the same tracker offline
+(`voice::transcribe`, which pairs its events into notes at their sung times):
+`ProjectSession::convertClipToMidi` reads the part the clip plays on a background
+queue, scales it to peak at -6 dBFS, transcribes it and leaves the notes for
+`poll()`, which adds the track, its instrument and the clip as one undo step.
+
 The built-in instruments share `plugins/SynthVoices.h`: envelopes, voice
 allocation and the player's expression (bend, mod wheel, pressure, sustain pedal).
 **Lumen**, the electric piano (`plugins/Lumen`), is modelled rather than sampled.
@@ -371,7 +401,8 @@ calibration, stored per device, rate and buffer size) or the driver's reported
 latency, plus the graph's output latency. Loop recording produces takes in a take
 group, and comping is an ordinary set of crossfaded clips derived from the takes, so
 the engine knows nothing about takes. MIDI passes (`engine::buildMidiTakes`) go by the
-MIDI track's record mode: takes make a MIDI take group (`TakeGroup::midi`, each take's
+MIDI track's record mode (a voice track's events are captured at the time they were
+sung, see "MIDI and instruments"): takes make a MIDI take group (`TakeGroup::midi`, each take's
 notes and controller events kept with it, the comp materialised as MIDI clips by
 `core::compMidiClips`); merge and replace go through `core::RecordMidiPasses`, which
 writes the passes into the clip under each and keeps the track's MIDI clips as they
@@ -486,7 +517,7 @@ know nothing format-specific.
   ducking and mix stay the effect's. `plugins/VocalListener` hears a vocal for
   Vesper (voice and pitch, consonants and sibilance, breaths, line ends, the singing
   rate), deciding every 2.5 ms from the past alone; its pitch is YIN from
-  `plugins/Yin.h`, which the tuner (Polaris) uses too. Vesper (`plugins/Vesper`) is
+  `engine/pitch/Yin.h`, which the tuner (Polaris) and the voice input use too. Vesper (`plugins/Vesper`) is
   the Listener in front of three prepared networks, one per space (their tunings in
   `plugins/vesper/Spaces`, Halo's strings in `vesper/HaloBank`; the block runs in
   named steps, from `beginBlock` to `endBlock`): each Listener

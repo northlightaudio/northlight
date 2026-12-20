@@ -475,9 +475,34 @@ void AudioEngine::process(
         if (liveMidi_.push(queued.event))
         {
             liveMidiSources_[liveMidiCount_] = queued.source;
+            liveMidiLateness_[liveMidiCount_] = 0;
             liveMidiTargets_[liveMidiCount_++] = queued.target;
         }
     }
+    // Voice inputs: each detector hears its track's input for this block and
+    // plays what it decides as the track's own live MIDI. It listens while the
+    // track is armed or monitors always; otherwise it lets its note go.
+    if (snapshot != nullptr)
+        for (const auto& track : snapshot->tracks)
+        {
+            if (track.voice == nullptr)
+                continue;
+            const auto input = [&](int channel) -> const float*
+            { return inputs != nullptr && channel >= 0 && channel < numInputs ? inputs[channel] : nullptr; };
+            const float* left = input(track.inputChannel);
+            const float* right = track.inputChannelRight >= 0 ? input(track.inputChannelRight) : nullptr;
+            const bool listening = (track.armed || track.monitor == core::MonitorMode::on) &&
+                                   (left != nullptr || right != nullptr);
+            voiceEvents_.clear();
+            track.voice->process(left, right, numSamples, track.voiceSettings, listening, voiceEvents_);
+            for (const auto& e : voiceEvents_)
+                if (liveMidi_.push(e.event))
+                {
+                    liveMidiSources_[liveMidiCount_] = track.midiSource;
+                    liveMidiLateness_[liveMidiCount_] = e.lateness;
+                    liveMidiTargets_[liveMidiCount_++] = core::invalidId;
+                }
+        }
     constexpr int maxChannels = 64;
     float* outPieces[maxChannels];
     const float* inPieces[maxChannels];
@@ -550,7 +575,8 @@ void AudioEngine::process(
                         if (at < 0 || (at >= count && done + count < numSamples))
                             continue; // another segment's (the last one takes any past the end)
                         e.sampleOffset = std::clamp(at, 0, count - 1);
-                        recordSession_->captureMidi(track.id, e, transport_.position + e.sampleOffset);
+                        recordSession_->captureMidi(
+                            track.id, e, transport_.position + e.sampleOffset - liveMidiLateness_[i]);
                     }
                 }
         }

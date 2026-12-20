@@ -6,6 +6,7 @@
 #include "core/ProjectJson.h"
 #include "core/TempoMap.h"
 #include "engine/WavFile.h"
+#include "engine/voice/VoiceTracker.h"
 #include "plugins/Aurora.h"
 #include "plugins/BuiltIns.h"
 #include "plugins/ChannelStrip.h"
@@ -131,6 +132,7 @@ ProjectSession::~ProjectSession()
     hostedAutomation_.stopTimer();
     closeProject(); // the autosave goes only if the user saved or chose not to (waits for a write)
     autosaveAlive_->store(false);
+    closing_.store(true);  // a conversion still listening stops
     autosaveLock_.reset(); // deletes the lock file
     scanner_.cancel();
     audio_.removeChangeListener(this);
@@ -321,6 +323,138 @@ std::string ProjectSession::normaliseClip(core::Id trackId, core::Id clipId, flo
     const float target = ui::db::toGain(targetDb);
     execute(std::make_unique<core::SetClipGain>(trackId, clipId, target / peak));
     return {};
+}
+
+bool ProjectSession::convertClipToMidi(core::Id trackId, core::Id clipId, core::VoiceMode mode)
+{
+    const auto* track = project_.findTrack(trackId);
+    const auto* found = track != nullptr ? track->findClip(clipId) : nullptr;
+    if (found == nullptr || mode == core::VoiceMode::off)
+        return false;
+    const auto clip = *found;
+    const double rate = project_.sampleRate;
+    core::VoiceInput voice;
+    voice.mode = mode;
+    const auto settings = engine::voice::Settings::of(voice, project_.key);
+    ++conversions_;
+    notices_.push(Notice::Kind::status, "Converting " + clip.name + " to MIDI...");
+    notify(Change::progress);
+    conversionQueue_.add(
+        [this, trackId, clip, mode, settings, rate]
+        {
+            std::string error;
+            std::vector<core::MidiNote> notes;
+            if (const auto source = loader_.load(clip.mediaPath, rate, error); source != nullptr)
+            {
+                // The part the clip plays, its two sides at most, scaled to peak at
+                // -6 dBFS: a take recorded quietly is heard as a loud one would be.
+                const auto from = std::clamp<std::int64_t>(clip.sourceOffset, 0, source->lengthSamples());
+                const auto count =
+                    std::clamp<std::int64_t>(clip.sourceLength(), 0, source->lengthSamples() - from);
+                const int channels = std::min(2, source->numChannels());
+                std::vector<std::vector<float>> samples(static_cast<size_t>(channels),
+                                                        std::vector<float>(static_cast<size_t>(count)));
+                float peak = 0.0f;
+                constexpr int block = 1 << 16;
+                for (int ch = 0; ch < channels; ++ch)
+                {
+                    auto& side = samples[static_cast<size_t>(ch)];
+                    for (std::int64_t at = 0; at < count; at += block)
+                        source->read(ch,
+                                     from + at,
+                                     side.data() + at,
+                                     static_cast<int>(std::min<std::int64_t>(block, count - at)));
+                    for (const float v : side)
+                        peak = std::max(peak, std::abs(v));
+                }
+                if (peak > 0.0f)
+                    for (auto& side : samples)
+                        for (auto& v : side)
+                            v *= 0.5f / peak;
+                if (channels > 0)
+                    notes = engine::voice::transcribe(samples[0].data(),
+                                                      channels > 1 ? samples[1].data() : nullptr,
+                                                      count,
+                                                      rate,
+                                                      settings,
+                                                      &closing_);
+                // Source time to the clip's: a stretch spreads the notes, a
+                // transposition moves a melody's pitches with the audio.
+                const int semitones =
+                    mode == core::VoiceMode::hum ? static_cast<int>(std::lround(clip.transpose)) : 0;
+                std::vector<core::MidiNote> placed;
+                for (auto n : notes)
+                {
+                    n.start = static_cast<core::SamplePosition>(
+                        std::llround(static_cast<double>(n.start) * clip.stretch));
+                    n.length =
+                        std::max<core::SamplePosition>(1,
+                                                       static_cast<core::SamplePosition>(std::llround(
+                                                           static_cast<double>(n.length) * clip.stretch)));
+                    if (n.start >= clip.length)
+                        continue;
+                    n.length = std::min(n.length, clip.length - n.start);
+                    n.note = std::clamp(n.note + semitones, 0, 127);
+                    placed.push_back(n);
+                }
+                notes = std::move(placed);
+            }
+            else if (error.empty())
+                error = "could not read " + clip.mediaPath;
+            const std::lock_guard lock(conversionMutex_);
+            conversionsDone_.push_back({trackId, clip, mode, std::move(notes), error});
+        });
+    return true;
+}
+
+void ProjectSession::finishConversion(Conversion conversion)
+{
+    conversions_ = std::max(0, conversions_ - 1);
+    const auto& clip = conversion.clip;
+    const auto& error = conversion.error;
+    const auto trackId = conversion.trackId;
+    const auto mode = conversion.mode;
+    auto& notes = conversion.notes;
+    if (!error.empty())
+    {
+        notices_.push(Notice::Kind::error, "Could not convert " + clip.name + " to MIDI: " + error);
+        notify(Change::progress);
+        return;
+    }
+    const bool drums = mode == core::VoiceMode::beatbox;
+    if (notes.empty())
+    {
+        notices_.push(Notice::Kind::warning,
+                      drums ? "Found no beatbox hits in " + clip.name
+                            : "Found no sung notes in " + clip.name +
+                                  ": Convert to MIDI hears one voice at a time, not chords or a mix");
+        notify(Change::progress);
+        return;
+    }
+    const auto count = notes.size();
+    const auto place = core::placeAfter(project_, trackId);
+    core::Track midi;
+    midi.name = clip.name + (drums ? " drums" : " melody");
+    midi.folder = place.folder;
+    auto channel = makeInstrumentChannel(drums ? plugins::pulsar::type : plugins::aurora::type);
+    channel.folder = place.folder;
+    core::MidiClip notesClip;
+    notesClip.name = clip.name;
+    notesClip.start = clip.start;
+    notesClip.length = clip.length;
+    notesClip.notes = std::move(notes);
+    {
+        const Batch batch(*this, "Convert to MIDI");
+        auto add = std::make_unique<core::AddInstrumentTrack>(std::move(channel), midi, place.index);
+        const auto* raw = add.get(); // kept alive by the undo history
+        if (!run(std::move(add)))
+            return;
+        run(std::make_unique<core::AddMidiClip>(raw->midiTrackId(), std::move(notesClip)));
+    }
+    notices_.push(Notice::Kind::success,
+                  "Converted " + clip.name + " to MIDI: " + std::to_string(count) +
+                      (drums ? (count == 1 ? " hit" : " hits") : (count == 1 ? " note" : " notes")));
+    notify(Change::progress);
 }
 
 engine::TempoGuess ProjectSession::guessClipTempo(core::Id trackId, core::Id clipId)
@@ -1988,7 +2122,13 @@ std::string ProjectSession::startRecording()
     {
         if (t.armed && t.isMidi())
         {
-            session->addMidiTrack(t.id);
+            // A voice comes in through the device input, so its notes also lag by
+            // the input side of the round trip (a keyboard's arrive as played).
+            session->addMidiTrack(t.id,
+                                  t.voice.active()
+                                      ? std::max<core::SamplePosition>(
+                                            0, recordingLatencySamples() - midiRecordingLatencySamples())
+                                      : 0);
             continue;
         }
         const auto input = resolvedInput(t);
@@ -3227,6 +3367,14 @@ void ProjectSession::poll()
     if (engine_.hasRecordingToCollect())
         if (auto finished = engine_.collectRecording())
             finishRecording(std::move(*finished));
+    // Clips converted to MIDI in the background.
+    std::vector<Conversion> done;
+    {
+        const std::lock_guard lock(conversionMutex_);
+        done.swap(conversionsDone_);
+    }
+    for (auto& conversion : done)
+        finishConversion(std::move(conversion));
 }
 
 } // namespace northlight

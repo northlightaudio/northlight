@@ -16,6 +16,14 @@ release is made, the Unreleased section becomes that release.
   other at a rate you set in hertz, with wind, a bow, rain or dust ringing at the note.
   Nothing in it loops: the strings' loudness, the filter and the pitch wander over
   seconds or minutes. It has its own long reverb with shimmer, and nine presets.
+- Hum or beatbox into a microphone to play a MIDI track. Choose **Hum** or
+  **Beatbox** and an audio input in a MIDI track's input menu: a sung melody plays
+  its notes, and vocal kick, snare and hi-hat sounds play drum notes, live through
+  the track's instrument and into a recording at the moment you sang them. The
+  Inspector's Voice card sets the sensitivity, the octave, whether notes follow the
+  key and which drum notes play.
+- Convert to MIDI on an audio clip's menu turns a recorded melody or beatbox into
+  notes on a new MIDI track, with Aurora or Pulsar to play them.
 
 ### Fixed
 
@@ -24,6 +32,8 @@ release is made, the Unreleased section becomes that release.
   but the start (variable-bitrate files could go silent), and every MP3 sat about
   40 ms late against the grid. Waveform caches of every file are rebuilt
   once. MP3 import now works on Linux too.
+- The Polaris tuner and Vesper's vocal listening misread some of the highest notes
+  (around C6 and above).
 
 ## 0.1.0-beta.2 - 2026-11-02
 

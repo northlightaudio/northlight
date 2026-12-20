@@ -199,6 +199,20 @@ void ArrangeMenus::clipMenu(const edit::ClipRef& ref, juce::Point<int> screen)
             static_cast<bool>(v.onNormalise),
             false,
             Shortcuts::keyText(Command::normalise));
+    if (!ref.midi && !many && v.onConvertToMidi)
+    {
+        // The clip's voice to notes on a new MIDI track.
+        juce::PopupMenu convert;
+        const Items converts{convert, next};
+        for (const auto mode : {core::VoiceMode::hum, core::VoiceMode::beatbox})
+            converts.add(mode == core::VoiceMode::hum ? "Melody (sung or hummed)" : "Drums (beatboxed)",
+                         [safe, ref, mode]
+                         {
+                             if (safe != nullptr && safe->onConvertToMidi)
+                                 safe->onConvertToMidi(ref.track, ref.clip, mode);
+                         });
+        menu.addSubMenu("Convert to MIDI", convert);
+    }
     menu.addSeparator();
     items.add(
         "Cut",

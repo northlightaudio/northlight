@@ -98,12 +98,11 @@ public:
                 return;
             if (midi_)
             {
-                const int index = input_.getSelectedId() - 2;
-                owner_.onCommand(std::make_unique<core::SetTrackMidiInput>(
-                    id_,
-                    index >= 0 && static_cast<size_t>(index) < owner_.midiInputNames_.size()
-                        ? owner_.midiInputNames_[static_cast<size_t>(index)]
-                        : std::string{}));
+                // A MIDI device, or a voice on an audio input (midiInputs::fill).
+                if (const auto choice =
+                        midiInputs::selected(input_, owner_.midiInputNames_, owner_.inputChoices_))
+                    for (auto& command : midiInputs::commandsFor(midiInput_, *choice))
+                        owner_.onCommand(std::move(command));
             }
             else if (const auto choice = inputs::selected(input_, owner_.inputChoices_))
                 owner_.onCommand(std::make_unique<core::SetTrackInput>(id_, choice->channel, choice->bus));
@@ -380,16 +379,13 @@ public:
         input_.clear(juce::dontSendNotification);
         if (track != nullptr && midi_)
         {
-            input_.addItem("All MIDI", 1);
-            int selected = 1;
-            for (size_t i = 0; i < owner_.midiInputNames_.size(); ++i)
-            {
-                input_.addItem(juce::String::fromUTF8(owner_.midiInputNames_[i].c_str()),
-                               static_cast<int>(i) + 2);
-                if (owner_.midiInputNames_[i] == track->midiInput)
-                    selected = static_cast<int>(i) + 2;
-            }
-            input_.setSelectedId(selected, juce::dontSendNotification);
+            midiInput_.id = track->id;
+            midiInput_.kind = track->kind;
+            midiInput_.midiInput = track->midiInput;
+            midiInput_.voice = track->voice;
+            midiInput_.inputChannel = track->inputChannel;
+            midiInput_.inputBus = track->inputBus;
+            midiInputs::fill(input_, owner_.midiInputNames_, owner_.inputChoices_, *track);
         }
         else if (track != nullptr)
             inputs::fill(input_, owner_.inputChoices_, *track);
@@ -1168,6 +1164,7 @@ private:
     core::Id group_ = core::invalidId;
     float currentGain_ = 1.0f;
     bool isBus_ = false, midi_ = false, aux_ = false;
+    core::Track midiInput_; // a MIDI track's inputs as set (no clips): what a new choice replaces
     int meterSlot_ = -1;
     int sendCount_ = 0;
     int insertCount_ = 0;

@@ -548,6 +548,18 @@ json trackToJson(const Track& t)
     j["monitor"] = monitor;
     if (t.midiRecordMode != MidiRecordMode::takes)
         j["recordMode"] = t.midiRecordMode == MidiRecordMode::merge ? "merge" : "replace";
+    if (t.voice != VoiceInput{})
+    {
+        const auto& v = t.voice;
+        j["voice"] = json{{"mode",
+                           v.mode == VoiceMode::hum       ? "hum"
+                           : v.mode == VoiceMode::beatbox ? "beatbox"
+                                                          : "off"},
+                          {"sensitivity", v.sensitivity},
+                          {"octave", v.octave},
+                          {"followKey", v.followKey},
+                          {"notes", json::array({v.kickNote, v.snareNote, v.hatNote})}};
+    }
     j["clips"] = std::move(clips);
     if (!t.midiClips.empty())
     {
@@ -674,6 +686,24 @@ Track trackFromJson(const json& j)
     t.midiRecordMode = recordMode == "merge"     ? MidiRecordMode::merge
                        : recordMode == "replace" ? MidiRecordMode::replace
                                                  : MidiRecordMode::takes;
+    if (const auto voice = j.find("voice"); voice != j.end() && voice->is_object())
+    {
+        auto& v = t.voice;
+        const auto mode = voice->value("mode", std::string{"off"});
+        v.mode = mode == "hum" ? VoiceMode::hum : mode == "beatbox" ? VoiceMode::beatbox : VoiceMode::off;
+        v.sensitivity = std::clamp(voice->value("sensitivity", 0.5f), 0.0f, 1.0f);
+        v.octave = std::clamp(voice->value("octave", 0), -3, 3);
+        v.followKey = voice->value("followKey", false);
+        if (const auto notes = voice->find("notes"); notes != voice->end() && notes->is_array() &&
+                                                     notes->size() == 3 && (*notes)[0].is_number_integer() &&
+                                                     (*notes)[1].is_number_integer() &&
+                                                     (*notes)[2].is_number_integer())
+        {
+            v.kickNote = std::clamp((*notes)[0].get<int>(), 0, 127);
+            v.snareNote = std::clamp((*notes)[1].get<int>(), 0, 127);
+            v.hatNote = std::clamp((*notes)[2].get<int>(), 0, 127);
+        }
+    }
     t.inputChannel = j.value("input", -1);
     t.inputBus = j.value("inputBus", std::string{});
     if (!t.inputBus.empty())

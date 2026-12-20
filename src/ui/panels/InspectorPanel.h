@@ -22,7 +22,10 @@ namespace northlight::ui
 // in its colour) and a Mix card (gain, a pan slider, Mute/Solo/Arm); a MIDI track
 // adds Recording (what its recorded passes become: takes, merged or replacing). A
 // clip: its name and track, then Position (start, length in seconds) and Level
-// (gain, fades in milliseconds).
+// (gain, fades in milliseconds). A MIDI track whose input is a voice
+// (screens/arrange.md "Voice input") adds Voice: the sensitivity, and for a hum
+// the octaves added and whether notes follow the key, for a beatbox the notes
+// its kick, snare and hi-hat play.
 //
 // The editors' note selections (screens/piano-roll.md, pitch-editing.md): the piano
 // roll's selected notes show as a Note card (pitch, start in bars.beats.ticks,
@@ -78,6 +81,8 @@ private:
     void editNotes(const std::string& name, const std::function<void(core::MidiNote&)>& change);
     void editVocalNotes(const std::string& name, const std::function<void(core::VocalNote&)>& change);
     void gesture(NumericField& field, const std::string& name);
+    // Sets the selected MIDI track's voice input to what `change` makes of it.
+    void editVoice(const std::function<void(core::VoiceInput&)>& change);
     juce::Rectangle<int> swatchBounds(size_t index) const;
     int swatchAt(juce::Point<int> p) const; // -1 when none
 
@@ -97,6 +102,10 @@ private:
     juce::Slider pan_{juce::Slider::LinearHorizontal, juce::Slider::NoTextBox};
     juce::TextButton mute_{"Mute"}, solo_{"Solo"}, arm_{"Arm"};
     SegmentedControl recordMode_{theme_}; // a MIDI track's
+    // A MIDI track's voice input.
+    NumericField voiceSensitivity_{theme_}, voiceOctave_{theme_};
+    NumericField kickNote_{theme_}, snareNote_{theme_}, hatNote_{theme_};
+    juce::TextButton followKey_{"Follow key"};
     // The note cards.
     core::Id notesTrack_ = core::invalidId, notesClip_ = core::invalidId;
     std::vector<core::Id> notes_;

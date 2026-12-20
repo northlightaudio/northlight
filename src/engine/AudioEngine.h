@@ -256,6 +256,10 @@ private:
     MidiEventList liveMidi_{midiQueueCapacity};
     std::vector<int> liveMidiSources_ = std::vector<int>(midiQueueCapacity);
     std::vector<core::Id> liveMidiTargets_ = std::vector<core::Id>(midiQueueCapacity);
+    // How long after its sound each live event was decided (a voice input's
+    // detector; 0 for a device): recording puts the event back by that much.
+    std::vector<int> liveMidiLateness_ = std::vector<int>(midiQueueCapacity);
+    voice::VoiceEvents voiceEvents_; // real-time thread: one detector's block
     size_t liveMidiCount_ = 0;
     std::vector<std::string> midiSourceNames_;    // index = source
     std::map<std::string, InputPair> inputBuses_; // controller thread

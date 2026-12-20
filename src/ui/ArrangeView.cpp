@@ -759,11 +759,6 @@ void ArrangeView::rebuildHeaders()
             if (onTrackInputChanged)
                 onTrackInputChanged(id, channel, bus);
         };
-        header->onMidiInputChanged = [this](core::Id id, const std::string& name)
-        {
-            if (onTrackMidiInputChanged)
-                onTrackMidiInputChanged(id, name);
-        };
         header->onArmChanged = [this](core::Id id, bool armed) { armTracks(id, armed); };
         header->onSelected = [this](core::Id id, juce::ModifierKeys mods, bool onControl)
         { pressTrack(id, mods, onControl); };

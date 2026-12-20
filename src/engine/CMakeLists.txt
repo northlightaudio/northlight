@@ -82,6 +82,7 @@ add_library(northlight_engine STATIC
     Gain.h
     ExportDsp.cpp
     pitch/BoxSmooth.h
+    pitch/Yin.h
     pitch/PitchAnalysis.h
     pitch/PitchAnalysis.cpp
     pitch/VocalRender.h
@@ -91,6 +92,8 @@ add_library(northlight_engine STATIC
     pitch/VocalService.h
     pitch/VocalService.cpp
     pitch/VocalOps.h
-    pitch/VocalOps.cpp)
+    pitch/VocalOps.cpp
+    voice/VoiceTracker.h
+    voice/VoiceTracker.cpp)
 
 target_link_libraries(northlight_engine PUBLIC northlight_rt northlight_core PRIVATE signalsmith-stretch)

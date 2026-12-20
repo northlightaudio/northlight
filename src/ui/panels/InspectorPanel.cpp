@@ -211,6 +211,54 @@ InspectorPanel::InspectorPanel(const Theme& theme)
     noteVelocity_.setRange(1.0, 127.0, 1.0);
     noteVelocity_.setDecimals(0);
     noteVelocity_.setTooltip("Velocity, 1 to 127");
+    // A MIDI track's voice input: how it listens.
+    voiceSensitivity_.setRange(0.0, 100.0, 1.0);
+    voiceSensitivity_.setDecimals(0);
+    voiceSensitivity_.setUnit("%");
+    voiceSensitivity_.setTooltip("How quiet a voice is still heard: higher hears a softer voice, lower "
+                                 "ignores more of the room");
+    voiceSensitivity_.onValueChanged = [this](double v)
+    { editVoice([v](core::VoiceInput& voice) { voice.sensitivity = static_cast<float>(v / 100.0); }); };
+    voiceOctave_.setRange(-3.0, 3.0, 1.0);
+    voiceOctave_.setDecimals(0);
+    voiceOctave_.format = [](double v)
+    {
+        const int octaves = static_cast<int>(std::lround(v));
+        return octaves > 0 ? "+" + juce::String(octaves) : juce::String(octaves);
+    };
+    voiceOctave_.setTooltip("Octaves added to what is sung: +1 plays a hummed line an octave higher");
+    voiceOctave_.onValueChanged = [this](double v)
+    { editVoice([v](core::VoiceInput& voice) { voice.octave = static_cast<int>(std::lround(v)); }); };
+    followKey_.setClickingTogglesState(true);
+    followKey_.onClick = [this]
+    {
+        const bool on = followKey_.getToggleState();
+        editVoice([on](core::VoiceInput& voice) { voice.followKey = on; });
+    };
+    addChildComponent(followKey_);
+    for (auto* field : {&voiceSensitivity_, &voiceOctave_})
+        addChildComponent(*field);
+    const std::pair<NumericField*, int core::VoiceInput::*> drums[] = {
+        {&kickNote_, &core::VoiceInput::kickNote},
+        {&snareNote_, &core::VoiceInput::snareNote},
+        {&hatNote_, &core::VoiceInput::hatNote},
+    };
+    for (const auto& [field, note] : drums)
+    {
+        field->setRange(0.0, 127.0, 1.0);
+        field->setDecimals(0);
+        field->format = notePitch_.format;
+        field->parse = notePitch_.parse;
+        field->onValueChanged = [this, note](double v)
+        {
+            editVoice([note, v](core::VoiceInput& voice) { voice.*note = static_cast<int>(std::lround(v)); });
+        };
+        addChildComponent(*field);
+    }
+    kickNote_.setTooltip("The note a kick (a \"b\" or \"boom\") plays: type C1, or a number");
+    snareNote_.setTooltip("The note a snare (a \"pf\" or \"k\") plays");
+    hatNote_.setTooltip("The note a hi-hat (a \"ts\" or \"t\") plays");
+
     noteMute_.setClickingTogglesState(true);
     noteMute_.getProperties().set(NorthlightLookAndFeel::propertySemantic, "mute");
     noteMute_.setTooltip("A muted note stays in the clip and plays nothing");
@@ -605,6 +653,13 @@ void InspectorPanel::refresh()
     solo_.setVisible(t != nullptr && !clipMode);
     arm_.setVisible(t != nullptr && !clipMode && !t->isAux() && !t->isInstrument());
     recordMode_.setVisible(t != nullptr && !clipMode && t->isMidi());
+    const bool voice = t != nullptr && !clipMode && t->isMidi() && t->voice.active();
+    const bool hum = voice && t->voice.mode == core::VoiceMode::hum;
+    voiceSensitivity_.setVisible(voice);
+    voiceOctave_.setVisible(hum);
+    followKey_.setVisible(hum);
+    for (auto* f : {&kickNote_, &snareNote_, &hatNote_})
+        f->setVisible(voice && !hum);
     for (auto* f : {&start_, &length_, &clipGain_, &fadeIn_, &fadeOut_})
         f->setVisible(clipMode);
     if (t == nullptr)
@@ -612,6 +667,24 @@ void InspectorPanel::refresh()
         resized();
         repaint();
         return;
+    }
+    if (voice)
+    {
+        voiceSensitivity_.setValue(std::round(t->voice.sensitivity * 100.0), juce::dontSendNotification);
+        voiceOctave_.setValue(t->voice.octave, juce::dontSendNotification);
+        showToggle(followKey_, t->voice.followKey);
+        // Following needs a key; without one the toggle says where to set it.
+        const bool keyed = project_ != nullptr && project_->key.isSet();
+        followKey_.setEnabled(keyed);
+        followKey_.setTooltip(keyed
+                                  ? "Every note lands in the project's key (" +
+                                        juce::String(core::pitchClassName(project_->key.root)) + " " +
+                                        core::scaleName(project_->key.scale) + ")"
+                                  : juce::String("Set the project's key (the piano roll's key menu) to have "
+                                                 "notes land in it"));
+        kickNote_.setValue(t->voice.kickNote, juce::dontSendNotification);
+        snareNote_.setValue(t->voice.snareNote, juce::dontSendNotification);
+        hatNote_.setValue(t->voice.hatNote, juce::dontSendNotification);
     }
     if (t->isMidi())
         recordMode_.setSelected(t->midiRecordMode == core::MidiRecordMode::merge     ? 1
@@ -925,6 +998,37 @@ void InspectorPanel::resized()
         recordMode_.setBounds(row({}, rowH));
         close();
     }
+    // A MIDI track that listens to a voice: how it listens.
+    if (t->isMidi() && t->voice.active())
+    {
+        const bool hum = t->voice.mode == core::VoiceMode::hum;
+        open("VOICE", hum ? "Hum" : "Beatbox");
+        voiceSensitivity_.setBounds(row("Sensitivity", rowH).removeFromRight(fieldW));
+        if (hum)
+        {
+            voiceOctave_.setBounds(row("Octave", rowH).removeFromRight(fieldW));
+            y += sp.xs;
+            followKey_.setBounds(row({}, rowH));
+        }
+        else
+        {
+            kickNote_.setBounds(row("Kick", rowH).removeFromRight(fieldW));
+            snareNote_.setBounds(row("Snare", rowH).removeFromRight(fieldW));
+            hatNote_.setBounds(row("Hi-hat", rowH).removeFromRight(fieldW));
+        }
+        close();
+    }
+}
+
+void InspectorPanel::editVoice(const std::function<void(core::VoiceInput&)>& change)
+{
+    const auto* t = track();
+    if (updating_ || !onCommand || t == nullptr || !t->isMidi())
+        return;
+    auto voice = t->voice;
+    change(voice);
+    if (voice != t->voice)
+        onCommand(std::make_unique<core::SetTrackVoiceInput>(t->id, voice, t->inputChannel, t->inputBus));
 }
 
 void InspectorPanel::mouseDown(const juce::MouseEvent& e)

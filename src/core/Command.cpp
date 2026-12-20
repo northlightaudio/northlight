@@ -1910,6 +1910,40 @@ bool SetTrackInput::revert(Project& p)
     return true;
 }
 
+SetTrackVoiceInput::SetTrackVoiceInput(Id trackId, VoiceInput voice, int inputChannel, std::string inputBus)
+    : trackId_(trackId), voice_(voice), channel_(inputBus.empty() ? inputChannel : -1),
+      bus_(std::move(inputBus))
+{
+    voice_.sensitivity = std::clamp(voice_.sensitivity, 0.0f, 1.0f);
+    voice_.octave = std::clamp(voice_.octave, -3, 3);
+    voice_.kickNote = std::clamp(voice_.kickNote, 0, 127);
+    voice_.snareNote = std::clamp(voice_.snareNote, 0, 127);
+    voice_.hatNote = std::clamp(voice_.hatNote, 0, 127);
+}
+bool SetTrackVoiceInput::apply(Project& p)
+{
+    auto* t = p.findTrack(trackId_);
+    if (t == nullptr || !t->isMidi())
+        return false;
+    previousVoice_ = t->voice;
+    previousChannel_ = t->inputChannel;
+    previousBus_ = t->inputBus;
+    t->voice = voice_;
+    t->inputChannel = channel_;
+    t->inputBus = bus_;
+    return true;
+}
+bool SetTrackVoiceInput::revert(Project& p)
+{
+    auto* t = p.findTrack(trackId_);
+    if (t == nullptr)
+        return false;
+    t->voice = previousVoice_;
+    t->inputChannel = previousChannel_;
+    t->inputBus = previousBus_;
+    return true;
+}
+
 // ----- clips ------------------------------------------------------------------------------
 
 AddClip::AddClip(Id trackId, AudioClip clip) : trackId_(trackId), clip_(std::move(clip)) {}

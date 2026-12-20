@@ -69,8 +69,9 @@ public:
     // follows as onClicked.
     std::function<void(core::Id, juce::ModifierKeys mods, bool onControl)> onSelected;
     std::function<void(core::Id, juce::ModifierKeys mods)> onClicked;
-    std::function<void(core::Id, int, const std::string&)> onInputChanged; // channel, or a bus name
-    std::function<void(core::Id, const std::string&)> onMidiInputChanged;  // empty = all
+    // An audio track's input: a channel, or a bus name. A MIDI track's input
+    // (a device, or a voice on an audio input) goes through onCommand.
+    std::function<void(core::Id, int, const std::string&)> onInputChanged;
     std::function<void(core::Id, bool)> onArmChanged;
     std::function<void(core::Id, core::MonitorMode)> onMonitorChanged;
     std::function<void(std::unique_ptr<core::Command>)> onCommand;
@@ -177,6 +178,7 @@ private:
     float pulse_ = 0.0f;             // the stripe pulse when arming, 1 -> 0 over toggleMs
     double pulseStartMs_ = 0.0;
     std::vector<std::string> midiNames_;
+    core::Track midiInput_; // a MIDI track's inputs as set (no clips): what a new choice replaces
     std::vector<core::Id> busIds_;
     juce::Label name_;
     juce::ComboBox input_, output_;

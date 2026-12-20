@@ -100,7 +100,6 @@ public:
     std::function<void(core::SamplePosition)> onLocate;
     std::function<void(core::SamplePosition, core::SamplePosition)> onRegionChanged;
     std::function<void(core::Id, int, const std::string&)> onTrackInputChanged; // channel, or a bus name
-    std::function<void(core::Id, const std::string&)> onTrackMidiInputChanged;
     std::function<void(core::Id, bool)> onTrackArmChanged;
     std::function<void(core::Id, core::MonitorMode)> onTrackMonitorChanged;
     // Files dropped on the view, with the timeline position under the pointer
@@ -116,6 +115,8 @@ public:
     // An edit: the commands that make it, as one undo step with this name.
     std::function<void(std::vector<std::unique_ptr<core::Command>>, const std::string&)> onEdit;
     std::function<void(core::Id trackId, core::Id clipId)> onNormalise;
+    // An audio clip's voice to notes on a new MIDI track (hum: a melody; beatbox: drums).
+    std::function<void(core::Id trackId, core::Id clipId, core::VoiceMode mode)> onConvertToMidi;
     // Freeze (render and play the render) or unfreeze a track.
     std::function<void(core::Id trackId, bool freeze)> onFreezeTrack;
     // Stretch a clip to the project's tempo (the owner asks for the clip's tempo).

@@ -133,7 +133,10 @@ public:
     // A stereo input: two device inputs recorded into one two-channel file.
     void addStereoInput(core::Id trackId, int left, int right, std::string path);
     // A MIDI track whose live input is captured (its source filter is the track's).
-    void addMidiTrack(core::Id trackId);
+    // Its events are stamped `earlier` samples before they arrived, on top of the
+    // lateness the engine passes in: a voice input's notes come in through the
+    // device input, so they lag by its input latency, which a keyboard's do not.
+    void addMidiTrack(core::Id trackId, core::SamplePosition earlier = 0);
 
     double sampleRate() const noexcept { return sampleRate_; }
     // The files' sample format: 32 (IEEE float, the default) or 24 (PCM).
@@ -190,6 +193,7 @@ private:
     std::size_t ringCapacity_;
     std::vector<std::unique_ptr<Input>> inputs_;
     std::vector<core::Id> midiTracks_;
+    std::vector<core::SamplePosition> midiEarlier_; // per midiTracks_ entry
     rt::SpscQueue<CapturedMidi> midi_{16384};
     rt::SpscQueue<TakeSpan> midiMarks_{256}; // a wrap: {new start, previous end}
     std::vector<CapturedMidi> midiEvents_;   // controller only: drained from midi_

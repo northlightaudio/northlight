@@ -103,7 +103,6 @@ add_library(northlight_plugins STATIC
     patina/Crush.cpp
     Exciter.h
     Exciter.cpp
-    Yin.h
     VocalListener.h
     VocalListener.cpp
     FeedbackNetwork.h

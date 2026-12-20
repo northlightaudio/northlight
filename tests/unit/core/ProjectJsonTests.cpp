@@ -63,12 +63,33 @@ Project sampleProject()
     riff.notes.push_back({14, 64, 90, 11025, 11025});
     keys.midiClips.push_back(riff);
     p.tracks.push_back(keys);
+    // A MIDI track that hums from In 2, and one that beatboxes from In 1.
+    Track hum;
+    hum.id = 16;
+    hum.name = "Hum";
+    hum.kind = TrackKind::midi;
+    hum.inputChannel = 1;
+    hum.voice.mode = VoiceMode::hum;
+    hum.voice.sensitivity = 0.75f;
+    hum.voice.octave = 1;
+    hum.voice.followKey = true;
+    p.tracks.push_back(hum);
+    Track beats;
+    beats.id = 17;
+    beats.name = "Beats";
+    beats.kind = TrackKind::midi;
+    beats.inputChannel = 0;
+    beats.voice.mode = VoiceMode::beatbox;
+    beats.voice.kickNote = 35;
+    beats.voice.snareNote = 40;
+    beats.voice.hatNote = 44;
+    p.tracks.push_back(beats);
     p.markers.push_back(Marker{9, "Intro", 0, 44100});
     p.markers.push_back(Marker{10, "Drop", 88200, 0});
     p.buses[0].inserts.push_back(Insert{8, "vst3:VST3-abc", false, {}, "AAECAw==", 0.4f, 1});
     // The bass compressor keys from the drums after their fader.
     p.tracks[1].inserts.push_back(Insert{15, "northlight.compressor", false, {}, "", 1.0f, 1, true});
-    p.nextId = 16;
+    p.nextId = 18;
     p.tracks[0].group = 7;
     p.buses[0].group = 7;
     p.master.gain = 0.8f;
@@ -130,6 +151,7 @@ TEST_CASE("Missing optional fields take defaults and nextId is repaired", "[core
     CHECK(p->tracks[0].clips[0].fadeInCurve == 0.0f);
     CHECK(p->tracks[0].clips[0].fadeOutCurve == 0.0f);
     CHECK(p->tracks[0].inputBus.empty());
+    CHECK(p->tracks[0].voice == VoiceInput{});
     CHECK_FALSE(p->tracks[0].automationOpen);
     CHECK(p->master.inserts.empty());
     CHECK(p->master.automation.empty());

@@ -199,6 +199,11 @@ void compileControllers(const core::MidiClip& source,
 }
 } // namespace
 
+std::string voiceSourceName(core::Id trackId)
+{
+    return "\x01voice:" + std::to_string(trackId);
+}
+
 std::unique_ptr<Snapshot> compileSnapshot(const core::Project& project,
                                           MediaCache& media,
                                           InsertCache& inserts,
@@ -606,6 +611,24 @@ std::unique_ptr<Snapshot> compileSnapshot(const core::Project& project,
             }
             node.midiSource =
                 midiSources != nullptr && !track.midiInput.empty() ? midiSources(track.midiInput) : -1;
+            // A voice input: the track hears its own detector, and no device. A
+            // track that stopped listening keeps its detector until it has let
+            // its note go (it is then pruned with the snapshot that held it).
+            if (runtimes != nullptr)
+            {
+                if (track.voice.active())
+                    node.keepAliveVoice = runtimes->voice(track.id, project.sampleRate);
+                else if (auto previous = runtimes->findVoice(track.id);
+                         previous != nullptr && previous->sampleRate() == project.sampleRate)
+                    node.keepAliveVoice = std::move(previous);
+                node.voice = node.keepAliveVoice.get();
+            }
+            if (track.voice.active())
+            {
+                node.voiceSettings = voice::Settings::of(track.voice, project.key);
+                if (midiSources != nullptr)
+                    node.midiSource = midiSources(voiceSourceName(track.id));
+            }
             node.midiOut = track.midiOut;
             node.midiOutChannel = static_cast<std::uint8_t>(std::clamp(track.midiOutChannel, 1, 16) - 1);
             node.midiChannel = static_cast<std::uint8_t>(std::clamp(track.midiChannel, 1, 16) - 1);

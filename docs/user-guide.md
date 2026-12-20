@@ -108,6 +108,20 @@ take plays where. MIDI tracks record takes the same way; the **Recording** card 
 MIDI track's Inspector switches it to **Merge** (overdub into the clip under the
 pass) or **Replace** (replace what that clip had where you played).
 
+A MIDI track can also be played by your voice. In its input menu, under **Voice**,
+pick **Hum** and the microphone's input to sing or hum a melody, or **Beatbox** to
+make drum sounds: a "b" or "boom" plays a kick, a "pf" or "k" a snare and a "ts" a
+closed hi-hat (notes 36, 38 and 42, which Pulsar's pads play). Arm the track and you
+hear its instrument follow you; record and the notes land where you sang them. The
+track's Inspector has a **Voice** card: raise **Sensitivity** if a soft voice is
+missed, lower it if the room starts notes; **Octave** moves a hummed line up or
+down; **Follow key** keeps every note in the project's key; and a beatbox's three
+notes can be changed to suit another drum kit. Headphones keep the instrument out
+of the microphone. Notes are sung one at a time: chords and fast runs are better
+played on a keyboard. A voice already recorded on an audio clip converts the same
+way: right-click the clip and choose **Convert to MIDI**, then **Melody** or
+**Drums**; a new MIDI track with the notes appears under the clip's track.
+
 Every enabled input can be picked on its own. For a stereo source (a keyboard, a
 pair of overheads), add a **stereo input** under **Stereo inputs** in Audio Setup:
 name it and choose its left and right inputs. Tracks then list it by name, record it

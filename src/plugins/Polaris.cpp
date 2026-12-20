@@ -1,8 +1,8 @@
+#include "engine/pitch/Yin.h"
 #include "engine/rt/RealtimeGuard.h"
 #include "plugins/Biquad.h"
 #include "plugins/MeteredBuiltIn.h"
 #include "plugins/Pedals.h"
-#include "plugins/Yin.h"
 
 #include <algorithm>
 #include <array>
@@ -15,6 +15,7 @@ namespace northlight::plugins::polaris
 
 namespace
 {
+namespace yin = engine::pitch::yin;
 constexpr double analysisRate = 8000.0; // what the input is decimated to, at least
 constexpr int windowSize = 1024;        // samples at the analysis rate: 128 ms at 8 kHz
 constexpr int ringSize = 2048;

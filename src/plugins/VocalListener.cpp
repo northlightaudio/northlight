@@ -1,8 +1,8 @@
 #include "plugins/VocalListener.h"
 
+#include "engine/pitch/Yin.h"
 #include "engine/rt/RealtimeGuard.h"
 #include "plugins/FeedbackNetwork.h"
-#include "plugins/Yin.h"
 
 #include <algorithm>
 #include <cmath>
@@ -12,6 +12,7 @@ namespace northlight::plugins::vocal
 
 namespace
 {
+namespace yin = engine::pitch::yin;
 constexpr double analysisRate = 11025.0; // the input is decimated to at least this
 constexpr double windowSeconds = 0.020;  // YIN's integration window
 constexpr float yinThreshold = 0.2f, yinFallback = 0.3f;

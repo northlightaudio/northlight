@@ -47,7 +47,14 @@ audio setup and the plugin browser. The shell has five zones:
 - **D Side panel**: right, default 300 px wide, min `panelMin` 240, snaps closed.
   Tabs: Browser (plugins, presets, project media), Inspector (selected track, clip or
   insert; a MIDI track adds a Recording card, the record mode as a segmented control:
-  Takes, Merge, Replace; the piano roll's selected notes show as a Note card and the
+  Takes, Merge, Replace; a MIDI track whose input is a voice (arrange.md "Voice
+  input") adds a Voice card, its mode as the caption's aside ("Hum", "Beatbox"):
+  Sensitivity as a numeric field in percent (how quiet a voice is still heard,
+  from a -30 dBFS gate at 0 to -60 dBFS at 100), then for a hum Octave (-3 to +3,
+  shown signed) and a full-width Follow key toggle (disabled, with a tooltip saying
+  where to set it, while the project has no key), for a beatbox the Kick, Snare and
+  Hi-hat notes as note-name fields like the Note card's pitch; the piano roll's
+  selected notes show as a Note card and the
   audio editor's as a Vocal note card, piano-roll.md and pitch-editing.md, until the
   next track or clip selection). `surface0`.
 - **E Status bar**: `size.statusBar` 24 px, `surface0`, `timeSmall` mono text.

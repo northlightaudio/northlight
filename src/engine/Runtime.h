@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/Model.h"
+#include "engine/voice/VoiceTracker.h"
 
 #include <atomic>
 #include <cstdint>
@@ -138,6 +139,25 @@ public:
             r = std::make_shared<MidiRuntime>();
         return r;
     }
+    // A MIDI track's voice detector, prepared for `sampleRate` (a new one when the
+    // rate changed, so the audio thread never sees one being prepared).
+    std::shared_ptr<voice::VoiceTracker> voice(core::Id trackId, double sampleRate)
+    {
+        auto& r = voices_[trackId];
+        if (r == nullptr || r->sampleRate() != sampleRate)
+        {
+            r = std::make_shared<voice::VoiceTracker>();
+            r->prepare(sampleRate);
+        }
+        return r;
+    }
+    // The track's detector if it has one (a track that stopped listening keeps
+    // it until a snapshot has let its last note go).
+    std::shared_ptr<voice::VoiceTracker> findVoice(core::Id trackId) const
+    {
+        const auto it = voices_.find(trackId);
+        return it != voices_.end() ? it->second : nullptr;
+    }
     std::shared_ptr<SendRuntime> send(core::Id channelId, core::Id busId)
     {
         auto& r = sends_[{channelId, busId}];
@@ -177,6 +197,7 @@ public:
         std::erase_if(sends_, [](const auto& entry) { return entry.second.use_count() == 1; });
         std::erase_if(insertMixes_, [](const auto& entry) { return entry.second.use_count() == 1; });
         std::erase_if(midi_, [](const auto& entry) { return entry.second.use_count() == 1; });
+        std::erase_if(voices_, [](const auto& entry) { return entry.second.use_count() == 1; });
         std::erase_if(automation_,
                       [](const auto& entry)
                       { return entry.second.use_count() == 1 && !entry.second->touched; });
@@ -188,6 +209,7 @@ public:
         sends_.clear();
         insertMixes_.clear();
         midi_.clear();
+        voices_.clear();
         automation_.clear();
     }
 
@@ -197,6 +219,7 @@ private:
     std::map<std::pair<core::Id, core::Id>, std::shared_ptr<SendRuntime>> sends_; // (channel, bus)
     std::map<core::Id, std::shared_ptr<InsertMixRuntime>> insertMixes_;           // by insert id
     std::map<core::Id, std::shared_ptr<MidiRuntime>> midi_;
+    std::map<core::Id, std::shared_ptr<voice::VoiceTracker>> voices_;
     std::map<core::Id, std::shared_ptr<AutomationRuntime>> automation_;
 };
 

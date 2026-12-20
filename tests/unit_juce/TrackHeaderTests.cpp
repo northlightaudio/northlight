@@ -108,3 +108,33 @@ TEST_CASE("A narrow header keeps the name and a whole input select, with no cont
                 }
             }
 }
+
+TEST_CASE("A voice input's name reads whole in the header from the default width up", "[ui][arrange][voice]")
+{
+    const juce::ScopedJuceInitialiser_GUI juceInit;
+    const ui::Theme theme = ui::Theme::defaults();
+    core::Project project;
+    core::Track beats;
+    beats.id = 1;
+    beats.name = "Beats";
+    beats.kind = core::TrackKind::midi;
+    beats.voice.mode = core::VoiceMode::beatbox;
+    beats.inputBus = "Vocals";
+    project.tracks = {beats};
+    const std::vector<ui::InputChoice> choices{{"Vocals", "In 1 + In 2", -1, "Vocals"}};
+    for (const int width : {theme.sizes.trackHeaderWidth, theme.sizes.trackHeaderMaxWidth})
+    {
+        INFO("width " << width);
+        ui::TrackHeader header(theme);
+        header.setTrack(beats, 0, project, choices, {});
+        header.setSize(width, theme.sizes.trackRow);
+        const juce::ComboBox* input = nullptr;
+        for (auto* child : header.getChildren())
+            if (auto* box = dynamic_cast<juce::ComboBox*>(child);
+                box != nullptr && box->isVisible() && box->getText().startsWith("Beatbox"))
+                input = box;
+        REQUIRE(input != nullptr);
+        const int textW = juce::GlyphArrangement::getStringWidthInt(theme.body(), input->getText());
+        CHECK(input->getWidth() >= textW + 2 * theme.spacing.sm + theme.sizes.iconSmall);
+    }
+}

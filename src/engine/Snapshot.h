@@ -204,6 +204,12 @@ struct TrackNode : ChannelNode
     std::array<std::uint8_t, 130> controllerKeys{};
     MidiRuntime* midi = nullptr; // held notes; set for MIDI tracks
     std::shared_ptr<MidiRuntime> keepAliveMidi;
+    // A MIDI track's voice input: the detector listening to its audio input
+    // (inputChannel, and inputChannelRight for a stereo bus) and what it
+    // listens for. Its events are the track's live MIDI, from midiSource.
+    voice::VoiceTracker* voice = nullptr;
+    std::shared_ptr<voice::VoiceTracker> keepAliveVoice;
+    voice::Settings voiceSettings;
     // This span's events for the instrument (room only on MIDI and instrument
     // tracks: an audio track has none). Mutable: the renderer fills it on the
     // audio thread; each track is rendered by one thread per span. On a MIDI
@@ -336,6 +342,11 @@ struct InputPair
     bool operator==(const InputPair&) const = default;
 };
 using InputBusResolver = std::function<InputPair(const std::string& name)>;
+
+// The live MIDI source a MIDI track's voice input plays as (its detector's
+// events reach that track alone). It cannot be a device's name: those never
+// begin with a control character.
+std::string voiceSourceName(core::Id trackId);
 
 // `delays` keeps compensation delay lines across compiles; without it each
 // snapshot gets fresh (empty) lines. `inputBuses` resolves a track's input bus;

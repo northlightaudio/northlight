@@ -716,6 +716,9 @@ moveTakeToNewTrack(const Project& project, Id trackId, Id groupId, Id takeId)
         t.midiTarget = track->midiTarget;
         t.midiChannel = track->midiChannel;
         t.midiInput = track->midiInput;
+        t.voice = track->voice;
+        t.inputChannel = track->inputChannel;
+        t.inputBus = track->inputBus;
         t.midiRecordMode = track->midiRecordMode;
         MidiClip clip;
         clip.name = take->clip.name;

@@ -156,7 +156,9 @@ Rows at `trackRow` 56 default. Contents, left to right, inside `space.sm` paddin
   heading, then each enabled channel as "In 3" (its device channel number) under
   "Mono"; the tooltip of a stereo choice names its channels, "Vocals (In 1 + In 2)";
   a stereo input the device does not have shows as "Vocals (missing)" with a
-  tooltip pointing to Audio Setup), an 8 px tall horizontal meter filling the
+  tooltip pointing to Audio Setup; a MIDI track's lists "All MIDI" and each open
+  MIDI input under "MIDI", then its voice inputs, "Voice input" below), an 8 px
+  tall horizontal meter filling the
   middle, and a compact volume slider on the right (hidden below 200 px header
   width).
 - Narrow headers: when the five button places would leave the name less than
@@ -168,6 +170,18 @@ Rows at `trackRow` 56 default. Contents, left to right, inside `space.sm` paddin
   track's instrument chip and the volume slider take what is left and hide when it is
   too little to use. With no row 2 (below 44 px row height) R, monitor and A hide. The
   lane-count badge keeps to A's row, clear of S above it.
+- Voice input: a MIDI track can be played by a voice. Its input select lists, under
+  a "Voice" heading, every audio input twice: "Hum · In 1" (a sung or hummed
+  melody plays the notes it hears) and "Beatbox · In 1" (vocal drum sounds play
+  kick, snare and hi-hat notes); the same inputs as an audio track's, stereo ones
+  by name. The tooltip of the choice says what it does and from where ("Hum: plays
+  the melody sung into In 1"). Choosing a MIDI device turns the voice off and keeps
+  its settings for next time. The track listens while it is armed or its
+  monitoring is on, and plays and records what it hears exactly as it would a
+  keyboard: through its MIDI FX to its instrument, with the input's lateness put
+  back in the recording. A voice input the device does not offer stays in the list
+  as "Hum · Vocals (missing)". The track's Inspector shows a Voice card with its
+  settings (shell.md). The mixer strip's input select is the same list.
 - At `trackRowLarge` 112 the header gains a third row with pan knob, output select and
   a sends summary ("2 sends"). The output select is as wide as its target's name
   needs (at least 76 px), like the input select, so it never shortens to an ellipsis;
@@ -279,10 +293,21 @@ Rows at `trackRow` 56 default. Contents, left to right, inside `space.sm` paddin
   Unmute clip, Duplicate, Rename... (F2; an inline field over the clip's header,
   Enter renames, Esc cancels), Colour (the track palette, Default gives the clip its
   track's colour back; the clip's body, header and waveform take it), Normalise
-  (audio); Cut, Copy, Delete; then for audio the
+  (audio), Convert to MIDI (one audio clip: Melody (sung or hummed), Drums
+  (beatboxed); see below); Cut, Copy, Delete; then for audio the
   stretch and pitch items and Open in Sampler, for MIDI Open in piano roll; and
   Track.... Each item shows its key; an item that would do nothing is disabled. The
   edits act on the selection.
+- Convert to MIDI: the clip's voice becomes notes, heard as a voice input would
+  hear it (Voice input, above). A melody plays a new Aurora, drums a new Pulsar
+  (kick 36, snare 38, hi-hat 42), on a MIDI track named for the clip ("Vox
+  melody", "Beats drums") placed right after the clip's track, not armed, holding
+  one MIDI clip with the audio clip's start and length. A stretched clip's notes
+  are spread with it, and a transposed melody moves with its audio. It listens in
+  the background: the status bar says "Converting Vox to MIDI..." meanwhile, then
+  a toast says how many notes or hits it found, or that it found none (one voice
+  at a time: a chord or a mix finds little). Track, instrument and notes are one
+  undo step, "Convert to MIDI".
 - Recording clip: a growing clip in `record` at 22% body, with the live waveform
   appended from the recording peaks, header "● Recording".
 - Takes: a take group's comp plays on the lane as clips with a take badge each; the

@@ -117,6 +117,55 @@ TEST_CASE("Track input, arm and monitor commands revert", "[core][command]")
     CHECK(p.tracks[0].monitor == MonitorMode::automatic);
 }
 
+TEST_CASE("A MIDI track's voice input sets how it listens and the audio input it listens to",
+          "[core][command][voice]")
+{
+    Project p;
+    UndoStack stack;
+    Track t;
+    t.kind = TrackKind::midi;
+    stack.execute(p, std::make_unique<AddTrack>(t));
+    const Id id = p.tracks[0].id;
+
+    VoiceInput hum;
+    hum.mode = VoiceMode::hum;
+    hum.octave = 9;         // clamped to three octaves
+    hum.sensitivity = 2.0f; // clamped to 1
+    auto command = std::make_unique<SetTrackVoiceInput>(id, hum, 2);
+    CHECK_FALSE(command->undoable()); // like the input, outside the history
+    REQUIRE(command->apply(p));
+    CHECK(p.tracks[0].voice.mode == VoiceMode::hum);
+    CHECK(p.tracks[0].voice.octave == 3);
+    CHECK(p.tracks[0].voice.sensitivity == 1.0f);
+    CHECK(p.tracks[0].inputChannel == 2);
+    CHECK(p.tracks[0].inputBus.empty());
+    CHECK(p.tracks[0].voice.gateDb() == -60.0f);
+
+    // A bus replaces the channel; revert puts the first choice back.
+    VoiceInput beatbox;
+    beatbox.mode = VoiceMode::beatbox;
+    SetTrackVoiceInput bus(id, beatbox, 2, "Vocals");
+    REQUIRE(bus.apply(p));
+    CHECK(p.tracks[0].inputChannel == -1);
+    CHECK(p.tracks[0].inputBus == "Vocals");
+    CHECK(p.tracks[0].voice.mode == VoiceMode::beatbox);
+    REQUIRE(bus.revert(p));
+    CHECK(p.tracks[0].voice.mode == VoiceMode::hum);
+    CHECK(p.tracks[0].inputChannel == 2);
+    REQUIRE(command->revert(p));
+    CHECK(p.tracks[0].voice == VoiceInput{});
+    CHECK(p.tracks[0].inputChannel == -1);
+    REQUIRE(command->apply(p)); // redo
+    CHECK(p.tracks[0].voice.mode == VoiceMode::hum);
+
+    // Only a MIDI track takes a voice.
+    Track audio;
+    stack.execute(p, std::make_unique<AddTrack>(audio));
+    SetTrackVoiceInput onAudio(p.tracks[1].id, hum, 0);
+    CHECK_FALSE(onAudio.apply(p));
+    CHECK(p.tracks[1].voice == VoiceInput{});
+}
+
 TEST_CASE("Clips can be added, moved between tracks, trimmed and removed with undo", "[core][command]")
 {
     Project p = projectWithTrack();
@@ -1142,6 +1191,9 @@ TEST_CASE("Every command undoes to the exact project it started from and redoes 
     panLane.target = AutomationTarget::pan;
     panLane.points = {{0, 0.5f}};
     const std::vector<std::pair<std::string, std::string>> renames{{"a.wav", "b.wav"}};
+    VoiceInput humming;
+    humming.mode = VoiceMode::hum;
+    humming.octave = 1;
 
     const std::vector<std::pair<std::string, MakeCommand>> commands = {
         make<AddTrack>("AddTrack", Track{}),
@@ -1159,6 +1211,7 @@ TEST_CASE("Every command undoes to the exact project it started from and redoes 
         make<SetGroupSolo>("SetGroupSolo", Id{6}, true),
         make<SetTrackMidiInput>("SetTrackMidiInput", Id{2}, std::string("Keystation")),
         make<SetTrackMidiOutput>("SetTrackMidiOutput", Id{2}, true, 3),
+        make<SetTrackVoiceInput>("SetTrackVoiceInput", Id{2}, humming, 1, std::string{}),
         make<AddMidiClip>("AddMidiClip", Id{2}, newClip),
         make<RemoveMidiClip>("RemoveMidiClip", Id{2}, Id{40}),
         make<MoveMidiClip>("MoveMidiClip", Id{2}, Id{40}, Id{2}, SamplePosition{500}),

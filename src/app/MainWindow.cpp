@@ -704,8 +704,6 @@ private:
         { session_.setRegion(start, end); };
         tracks_.onTrackInputChanged = [this](core::Id id, int channel, const std::string& bus)
         { session_.execute(std::make_unique<core::SetTrackInput>(id, channel, bus)); };
-        tracks_.onTrackMidiInputChanged = [this](core::Id id, const std::string& name)
-        { session_.execute(std::make_unique<core::SetTrackMidiInput>(id, name)); };
         tracks_.onTrackArmChanged = [this](core::Id id, bool armed)
         { session_.execute(std::make_unique<core::SetTrackArmed>(id, armed)); };
         tracks_.onTrackMonitorChanged = [this](core::Id id, core::MonitorMode mode)
@@ -733,6 +731,8 @@ private:
                 toast(ui::ToastStack::Kind::error,
                       "Normalise failed: " + juce::String::fromUTF8(error.c_str()));
         };
+        tracks_.onConvertToMidi = [this](core::Id trackId, core::Id clipId, core::VoiceMode mode)
+        { session_.convertClipToMidi(trackId, clipId, mode); };
         tracks_.onConformClip = [this](core::Id trackId, core::Id clipId) { conformClip(trackId, clipId); };
         tracks_.onFreezeTrack = [this](core::Id trackId, bool freeze)
         {

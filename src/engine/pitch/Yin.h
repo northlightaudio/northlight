@@ -4,10 +4,10 @@
 #include <cmath>
 
 // YIN pitch detection (de Cheveigné and Kawahara, 2002), the parts the tuner
-// (Polaris) and the Vesper Listener share. Both run on the audio thread over
+// (Polaris), the Vesper Listener and the voice input's hum detector share. Both run on the audio thread over
 // buffers they own, so nothing here allocates. JUCE-free.
 
-namespace northlight::plugins::yin
+namespace northlight::engine::pitch::yin
 {
 
 // The squared difference d(tau) of a window with itself shifted, over the first
@@ -75,10 +75,15 @@ inline float pick(const float* raw,
     if (clarity != nullptr)
         *clarity = std::clamp(1.0f - d[best], 0.0f, 1.0f);
     // A high note's period is a few samples: measured over as many periods as the
-    // lags reach and divided back, its sub-sample error shrinks with them.
-    const int periods = std::max(1, tauMax / best - 1);
+    // lags reach and divided back, its sub-sample error shrinks with them. The
+    // whole-sample period is up to half a sample out, so the dip `periods` of
+    // them along is up to half that many samples from where it is looked for;
+    // fewer periods than the period is long keeps the search clear of the dips
+    // a period either side, which would be divided back to the wrong pitch.
+    const int periods = std::clamp(tauMax / best - 1, 1, std::max(1, best - 2));
+    const int reach = periods / 2 + 1;
     int at = best * periods;
-    for (int tau = std::max(1, at - periods); tau <= std::min(tauMax - 1, at + periods); ++tau)
+    for (int tau = std::max(1, at - reach); tau <= std::min(tauMax - 1, at + reach); ++tau)
         if (raw[tau] < raw[at])
             at = tau;
     float period = static_cast<float>(at);
@@ -92,4 +97,4 @@ inline float pick(const float* raw,
     return period / static_cast<float>(periods);
 }
 
-} // namespace northlight::plugins::yin
+} // namespace northlight::engine::pitch::yin

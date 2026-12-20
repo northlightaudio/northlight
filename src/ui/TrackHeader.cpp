@@ -59,12 +59,11 @@ TrackHeader::TrackHeader(const Theme& theme) : theme_(theme), meter_(theme, 2, f
             return;
         if (midi_)
         {
-            const int index = input_.getSelectedId() - 2; // id 1 = all inputs
-            if (onMidiInputChanged)
-                onMidiInputChanged(trackId_,
-                                   index >= 0 && static_cast<size_t>(index) < midiNames_.size()
-                                       ? midiNames_[static_cast<size_t>(index)]
-                                       : std::string{});
+            // A MIDI device, or a voice on an audio input (midiInputs::fill).
+            if (const auto choice = midiInputs::selected(input_, midiNames_, inputChoices_);
+                choice && onCommand)
+                for (auto& command : midiInputs::commandsFor(midiInput_, *choice))
+                    onCommand(std::move(command));
         }
         else if (onInputChanged)
         {
@@ -294,30 +293,20 @@ void TrackHeader::setTrack(const core::Track& track,
     name_.setColour(juce::Label::textColourId,
                     track.mute ? theme_.colours.textSecondary : theme_.colours.textPrimary);
 
-    input_.clear(juce::dontSendNotification);
+    inputChoices_ = inputs;
     if (midi_)
     {
         midiNames_ = midiInputNames;
-        input_.addItem("All MIDI", 1);
-        int selected = 1;
-        for (size_t i = 0; i < midiNames_.size(); ++i)
-        {
-            input_.addItem(midiNames_[i], static_cast<int>(i) + 2);
-            if (midiNames_[i] == track.midiInput)
-                selected = static_cast<int>(i) + 2;
-        }
-        if (!track.midiInput.empty() && selected == 1) // chosen but not present now
-        {
-            input_.addItem(track.midiInput + " (absent)", static_cast<int>(midiNames_.size()) + 2);
-            selected = static_cast<int>(midiNames_.size()) + 2;
-        }
-        input_.setSelectedId(selected, juce::dontSendNotification);
+        midiInput_.id = track.id;
+        midiInput_.kind = track.kind;
+        midiInput_.midiInput = track.midiInput;
+        midiInput_.voice = track.voice;
+        midiInput_.inputChannel = track.inputChannel;
+        midiInput_.inputBus = track.inputBus;
+        midiInputs::fill(input_, midiNames_, inputChoices_, track);
     }
     else
-    {
-        inputChoices_ = inputs;
         inputs::fill(input_, inputChoices_, track);
-    }
     resized(); // the input's width follows its text
 
     output_.clear(juce::dontSendNotification);
@@ -713,8 +702,8 @@ void TrackHeader::resized()
     {
         auto row = area.removeFromTop(control);
         // The input select is as wide as the chosen input's name needs, so it reads
-        // whole; in the wide layout no more than 2/5 of the row, leaving the rest
-        // to the meter or the instrument.
+        // whole ("Beatbox · Vocals" too); the meter or the instrument chip takes
+        // what is left, and hides when that is too little.
         int inputW = 0;
         if (takesInput_)
         {
@@ -722,9 +711,7 @@ void TrackHeader::resized()
             const int natural =
                 std::max(theme_.sizes.compactSelectMinWidth,
                          textW + 2 * theme_.spacing.sm + theme_.sizes.iconSmall + theme_.spacing.xs);
-            inputW = narrow_ ? natural
-                             : std::min(natural,
-                                        std::max(theme_.sizes.compactSelectMinWidth, row.getWidth() * 2 / 5));
+            inputW = narrow_ ? natural : std::min(natural, row.getWidth());
         }
         if (narrow_)
         {

@@ -164,10 +164,11 @@ void RecordSession::capture(const float* const* inputs,
     endPosition_.store(position + numSamples, std::memory_order_release);
 }
 
-void RecordSession::addMidiTrack(core::Id trackId)
+void RecordSession::addMidiTrack(core::Id trackId, core::SamplePosition earlier)
 {
     NORTHLIGHT_ASSERT_NOT_REALTIME("RecordSession::addMidiTrack");
     midiTracks_.push_back(trackId);
+    midiEarlier_.push_back(std::max<core::SamplePosition>(0, earlier));
 }
 
 void RecordSession::markTake(core::SamplePosition start) noexcept
@@ -181,6 +182,12 @@ void RecordSession::captureMidi(core::Id trackId,
                                 const MidiEvent& event,
                                 core::SamplePosition position) noexcept
 {
+    for (size_t i = 0; i < midiTracks_.size(); ++i)
+        if (midiTracks_[i] == trackId)
+        {
+            position -= midiEarlier_[i];
+            break;
+        }
     midi_.push(CapturedMidi{trackId, event, position, take_});
 }
 

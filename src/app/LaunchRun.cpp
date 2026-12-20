@@ -177,6 +177,31 @@ void midiEffect(LaunchRun& r, Args& a)
                 });
 }
 
+// A MIDI track played by a voice on the first input (hum, or beatbox playing
+// Pulsar), selected so the Inspector shows its Voice card. Disarmed (a new MIDI
+// track is armed), so a capture never listens to the microphone.
+void voiceTrack(LaunchRun& r, Args& a)
+{
+    const bool beatbox = a.word("beatbox");
+    if (!beatbox)
+        a.word("hum");
+    const auto trackId = r.session.addMidiTrack(beatbox ? "northlight.pulsar" : std::string{});
+    const auto* track = r.session.project().findTrack(trackId);
+    if (track == nullptr)
+        return;
+    auto voice = track->voice;
+    voice.mode = beatbox ? core::VoiceMode::beatbox : core::VoiceMode::hum;
+    r.session.execute(std::make_unique<core::SetTrackVoiceInput>(trackId, voice, 0));
+    r.session.execute(std::make_unique<core::SetTrackArmed>(trackId, false));
+    whenSettled(r,
+                [&r, trackId]
+                {
+                    const int row = r.session.project().trackIndex(trackId);
+                    if (auto* view = r.window.arrangeView(); view != nullptr && row >= 0)
+                        view->selectRows(row, row);
+                });
+}
+
 void sampler(LaunchRun& r, Args& a)
 {
     const auto file = a.file();
@@ -911,6 +936,11 @@ const std::vector<LaunchFlag<LaunchRun>>& LaunchRun::flags()
          1,
          "add a MIDI effect (northlight.arpeggiator, ...) to the last MIDI track and select it",
          midiEffect},
+        {"--voice-track",
+         "<hum|beatbox>",
+         1,
+         "add a MIDI track played by a voice on input 1 and select it",
+         voiceTrack},
         {"--sampler",
          "<file> [demo]",
          1,

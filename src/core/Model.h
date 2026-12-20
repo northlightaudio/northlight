@@ -237,6 +237,35 @@ enum class MidiRecordMode : std::uint8_t
     replace, // the notes replace what the clip under them had over the pass
 };
 
+// A MIDI track can take its notes from a voice instead of a MIDI device
+// (screens/arrange.md "Voice input"): the audio input it names (inputChannel or
+// inputBus) goes through a detector that plays what it hears as notes, live,
+// and records them like a device's (engine/voice/VoiceTracker.h).
+enum class VoiceMode : std::uint8_t
+{
+    off,     // the track takes MIDI from its device input
+    hum,     // a sung or hummed melody becomes notes
+    beatbox, // vocal drum sounds become kick, snare and hi-hat hits
+};
+
+struct VoiceInput
+{
+    VoiceMode mode = VoiceMode::off;
+    // How quiet a sound still counts (0..1): 0 needs a strong voice (a gate at
+    // -30 dBFS), 1 hears a soft one (-60 dBFS). The default suits a microphone
+    // at a hand's width.
+    float sensitivity = 0.5f;
+    int octave = 0;         // hum: octaves added to what is sung (-3..3)
+    bool followKey = false; // hum: every note lands in the project's key (when one is set)
+    // Beatbox: the notes the three sounds play (General MIDI, as Pulsar's pads).
+    int kickNote = 36, snareNote = 38, hatNote = 42;
+
+    bool active() const noexcept { return mode != VoiceMode::off; }
+    // The level a sound must reach to be heard, in dBFS.
+    float gateDb() const noexcept { return -30.0f - 30.0f * std::clamp(sensitivity, 0.0f, 1.0f); }
+    bool operator==(const VoiceInput&) const = default;
+};
+
 // An aux send from a track or bus into a bus.
 struct Send
 {
@@ -485,8 +514,11 @@ struct Track : Channel
     bool armed = false;     // records when the transport records
     MonitorMode monitor = MonitorMode::automatic;
     MidiRecordMode midiRecordMode = MidiRecordMode::takes; // a MIDI track's
-    std::vector<AudioClip> clips;                          // kept sorted by start
-    std::vector<MidiClip> midiClips;                       // kept sorted by start
+    // A MIDI track's voice input: when active, its notes come from the audio input
+    // (inputChannel / inputBus) instead of midiInput.
+    VoiceInput voice;
+    std::vector<AudioClip> clips;      // kept sorted by start
+    std::vector<MidiClip> midiClips;   // kept sorted by start
     std::vector<TakeGroup> takeGroups; // take lanes and comps (core/Comping.h), sorted by start
     // The folder track this track sits in (invalidId: none); a folder's own
     // tracks show under it while it is open.
@@ -589,7 +621,7 @@ struct Project
 {
     // Raised when a model change reaches the file. New fields are optional with
     // defaults, so older files load without an upgrade chain (none before 1.0).
-    static constexpr int schemaVersion = 19;
+    static constexpr int schemaVersion = 20;
     static constexpr int oldestReadableVersion = 2; // older files are refused
 
     std::string name = "Untitled";
