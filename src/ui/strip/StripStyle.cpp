@@ -7,6 +7,7 @@
 #include "plugins/Cirrus.h"
 #include "plugins/Exciter.h"
 #include "plugins/Glue.h"
+#include "plugins/Haar.h"
 #include "plugins/Lumen.h"
 #include "plugins/Nebula.h"
 #include "plugins/Orbit.h"
@@ -92,6 +93,7 @@ juce::Colour moduleColour(const Theme& theme, const std::string& type)
         {p::starbit::type, "Machair"},
         {p::lumen::type, "Gorse"}, // the lamp
         {p::cirrus::type, "Heather"},
+        {p::haar::type, "Slate"}, // fog
         {p::sampler::type, "Lichen"},
     };
     const auto it = hues.find(type);

@@ -9,6 +9,14 @@ release is made, the Unreleased section becomes that release.
 
 ## Unreleased
 
+### Added
+
+- **Haar**, a synth for long drones and texture. Each note is six strings tuned in pure
+  intervals over a pair on the root, entering one after another and beating against each
+  other at a rate you set in hertz, with wind, a bow, rain or dust ringing at the note.
+  Nothing in it loops: the strings' loudness, the filter and the pitch wander over
+  seconds or minutes. It has its own long reverb with shimmer, and nine presets.
+
 ## 0.1.0-beta.2 - 2026-11-02
 
 The second beta adds a Linux build. Windows users get nothing new beyond the

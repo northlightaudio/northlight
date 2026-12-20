@@ -2,7 +2,7 @@
 title: "Sampler"
 description: "Play any audio file from the keyboard."
 sidebar:
-  order: 6
+  order: 7
 ---
 
 The Sampler plays one audio file across the keyboard: a vocal chop, a single piano note, a drum hit, a sound you recorded yourself. Each key plays the sample at a different pitch, higher keys faster and higher, like speeding up a tape. You can trim it, loop it so a note holds as long as the key, and shape it with an envelope and a filter.

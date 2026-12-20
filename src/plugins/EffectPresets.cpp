@@ -9,6 +9,7 @@
 #include "plugins/EffectPresetLists.h"
 #include "plugins/Exciter.h"
 #include "plugins/Glue.h"
+#include "plugins/Haar.h"
 #include "plugins/Lumen.h"
 #include "plugins/Nebula.h"
 #include "plugins/Orbit.h"
@@ -918,6 +919,11 @@ std::vector<EffectPreset> lumenPresets()
 std::vector<EffectPreset> cirrusPresets()
 {
     return cirrus::presets();
+}
+
+std::vector<EffectPreset> haarPresets()
+{
+    return haar::presets();
 }
 
 } // namespace presetlists

@@ -3,6 +3,7 @@
 #include "engine/Midi.h"
 #include "plugins/Aurora.h"
 #include "plugins/BuiltIns.h"
+#include "plugins/Haar.h"
 #include "plugins/SynthVoices.h"
 
 #include <catch2/catch_approx.hpp>
@@ -38,6 +39,22 @@ std::vector<float> render(const std::string& type,
         synth->setParameter(a::sub, 0.0f);
         synth->setParameter(a::noise, 0.0f);
         synth->setParameter(a::shimmer, 0.0f);
+    }
+    if (plain && type == "northlight.haar")
+    {
+        // The root pair in tune, at the key's own octave and at once.
+        namespace h = plugins::haar;
+        for (const int off : {h::octave,
+                              h::balance,
+                              h::beat,
+                              h::sub,
+                              h::stagger,
+                              h::textureLevel,
+                              h::swell,
+                              h::waver,
+                              h::mix})
+            synth->setParameter(off, 0.0f);
+        synth->setParameter(h::rise, 0.01f);
     }
     std::vector<float> out;
     std::vector<float> l(block), r(block);
@@ -144,8 +161,11 @@ TEST_CASE("Pitch bend moves each melodic synth's pitch by up to two semitones",
           "[plugins][synth][expression]")
 {
     // A4 (440 Hz, a period of ~109 samples); bent fully up, B4 (~97 samples).
-    for (const std::string type :
-         {"northlight.aurora", "northlight.nebula", "northlight.starbit", "northlight.cirrus"})
+    for (const std::string type : {"northlight.aurora",
+                                   "northlight.nebula",
+                                   "northlight.starbit",
+                                   "northlight.cirrus",
+                                   "northlight.haar"})
     {
         INFO(type);
         const auto play = [&](int bendValue)
@@ -180,6 +200,7 @@ TEST_CASE("A centred bend and a resting mod wheel change nothing; moving them ch
                                    "northlight.nebula",
                                    "northlight.starbit",
                                    "northlight.cirrus",
+                                   "northlight.haar",
                                    "northlight.pulsar"})
     {
         INFO(type);

@@ -10,6 +10,7 @@
 #include "plugins/EffectPresetLists.h"
 #include "plugins/Exciter.h"
 #include "plugins/Glue.h"
+#include "plugins/Haar.h"
 #include "plugins/Lumen.h"
 #include "plugins/Nebula.h"
 #include "plugins/Orbit.h"
@@ -166,6 +167,7 @@ const std::vector<BuiltInType>& builtInTypes()
         {starbit::type, "Starbit", instrument, plain<starbit::create>, pl::starbitPresets, "Chiptune synth"},
         {lumen::type, "Lumen", instrument, plain<lumen::create>, pl::lumenPresets, "Modelled electric piano"},
         {cirrus::type, "Cirrus", instrument, plain<cirrus::create>, pl::cirrusPresets, "FM synth"},
+        {haar::type, "Haar", instrument, plain<haar::create>, pl::haarPresets, "Drone and texture synth"},
         {sampler::type, "Sampler", instrument, sampled, nullptr, "One sample across the keys"},
         {arpeggiator::type,
          "Arpeggiator",

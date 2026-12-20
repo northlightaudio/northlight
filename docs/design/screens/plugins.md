@@ -99,7 +99,7 @@ Every built-in has an editor in the channel strip's language
 well, then knobs in the module's hue. The same editor is the card's body in the Editor panel
 and the body of its window (under the title, bypass and mix). The hues follow the
 strip: EQ `Overcast`, compressor `Loch`, limiter `Rowan`; gain `Machair`, reverb `Lichen`,
-delay `Gorse`, glue compressor `Thrift`, Patina `Kelp`, exciter `Machair`, Bloom `Heather`, Vesper `Thrift`, tape echo `Rowan`, Orbit `Slate`, stereo widener `Sea grass`, Corona `Straw`; the pedals take their family's: Gravity `Loch`, Flare `Rowan`, Comet `Gorse`, Tide `Sea grass`, Polaris `Overcast`. The instruments (7.4b-7.4f, 7.4i, 7.4j) have faces of their own, Vesper a scene face, and so do Patina, the tape echo, Orbit and Corona, hardware faces (design-system.md "Hardware face").
+delay `Gorse`, glue compressor `Thrift`, Patina `Kelp`, exciter `Machair`, Bloom `Heather`, Vesper `Thrift`, tape echo `Rowan`, Orbit `Slate`, stereo widener `Sea grass`, Corona `Straw`; the pedals take their family's: Gravity `Loch`, Flare `Rowan`, Comet `Gorse`, Tide `Sea grass`, Polaris `Overcast`. The instruments (7.4b-7.4f, 7.4i-7.4k) have faces of their own, Vesper a scene face, and so do Patina, the tape echo, Orbit and Corona, hardware faces (design-system.md "Hardware face").
 
 - **Gain**: the input and output history with IN and OUT meters; Gain.
 - **EQ**: the strip's EQ graph with the built-in's four bands (a high-pass,
@@ -967,8 +967,8 @@ ring in the hue. A display's readout is `value` at its top right.
 
 Every built-in effect has presets: a factory list (8 to 14 for most, six levels for
 Gain), the first of them its defaults ("Default", or Patina's "Gentle Age"), and the
-user's own. Aurora, Nebula, Starbit and Cirrus have them too, in the preset bars of
-their faces (7.4b-7.4e, 7.4j): the same list, menu and files, the bar drawn in the
+user's own. Aurora, Nebula, Starbit, Cirrus and Haar have them too, in the preset bars of
+their faces (7.4b-7.4e, 7.4j, 7.4k): the same list, menu and files, the bar drawn in the
 face's own style (its well, no chevron on the name).
 
 - **Where.** A preset bar (design-system.md "Preset bar") in the effect card's
@@ -1562,6 +1562,51 @@ about 1000 px wide. The operators keep one hue each wherever they appear: 1
 - **Tooltips**: each cell names its parameter and value ("Op 2 detune: +3 ct");
   each node in the diagram "Operator 2: modulates 1. Click to edit."; the feedback
   loop "Feedback: drag up or down"; the algorithm buttons as above.
+
+## 7.4k Haar
+
+The drone synth bundled with Northlight, named for the sea fog of Scotland's east
+coast. A note is six strings: a pair on the root and four more in just ratios from the
+**Tuning** (Unison, Octaves, Fifth, Fourth, Minor, Major, Seventh, Overtones), as loud as
+**Balance**. **Beat** sets the root pair's beating in hertz, whatever the note; the
+others are off their ratios by uneven shares of it. They enter in turn over the Rise
+(Stagger). Shape goes from sine through saw to square; Sub is a sine an octave down. The
+**Texture** (Wind, Bow, Rain or Dust) excites three resonators tuned to the note, Height
+octaves up, from broad to ringing with Focus. Movement never repeats: Swell (each
+string's loudness), Sway (the filter) and Waver (each string's pitch) wander to a new
+random point about every Pace (1 to 120 s). Then a low-pass with key tracking, drive, and
+a long reverb with shimmer. Eight voices. Presets: Haar, Standing Stones, Deep Water,
+Rain on Slate, Singing Wires, Reed Organ, Peat Smoke, Last Light, Wreck.
+
+The face is a scene that shows what a long note is doing, as a note held for a minute
+gives the ear time to look. Its own hue is `Slate`; the parts are strings `Overcast`,
+texture `Sea grass`, movement `Lichen`, tone `Straw`, envelope `Thrift`, space `Loch`.
+
+- **Header** (46 px): HAAR tracked wide, its letters fading towards their feet as if
+  standing in fog; "DRONE SYNTH · NORTHLIGHT" in `micro`; the preset bar; eight voice
+  lights in `Straw`.
+- **The sea** (about 168 px, the full width): dusk over a horizon with three skerries,
+  banks of fog lying on it (thicker with Mix), and the six strings as wires across it,
+  the lowest at the bottom, `Overcast` to `Straw`, each with its ratio at its left end in
+  `font.mono` `micro`.
+  - A wire swings in as many loops as its ratio times two (1/2 is one loop, 3 is six), as
+    wide and bright as its string is loud now. The shape it swings through is filled
+    faintly; the wire itself slips against the others at its own beat, so the root pair
+    part as they cancel and meet as they swell.
+  - The texture is in the same air, as many marks as Density and as bright as it is loud:
+    wind in streaks, the bow drawn at a slant across the wires, rain falling, dust hanging.
+  - Silent, the loops are drawn at 35% of the levels Balance sets, and nothing moves.
+  - Drag across for Beat (finer near none) and up and down for Balance, one undo step. The
+    newest note and "One beat in 2.5 s" ("No beating" at 0) at the top left in `value`; the
+    Tuning and Octave corner chips at the top right.
+- **Six panels** under it, two rows of knobs each, captioned in `captionCaps` after a 3 px
+  peg in the panel's hue: STRINGS (Balance, Beat, Shape, Sub, Width, Stagger), TEXTURE
+  (Level, Density, Focus, Height, and the kind as a corner chip in the caption), MOVEMENT
+  (Pace, Swell, Sway, Waver), TONE (Cutoff, Reso, Key track, Drive), ENVELOPE (Rise, Fall,
+  Velocity, Level) and SPACE (Decay, Shimmer, Damping, Mix).
+- **Live.** The face reads `haar::Activity` (the newest note, each string's level, the
+  texture's) 25 times a second and repaints the sea alone. With reduced motion the levels
+  still follow the sound, but nothing drifts, falls or slips.
 
 ## 7.5 States and errors
 

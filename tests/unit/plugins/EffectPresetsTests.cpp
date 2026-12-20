@@ -2,6 +2,7 @@
 #include "plugins/BuiltIns.h"
 #include "plugins/Cirrus.h"
 #include "plugins/EffectPresets.h"
+#include "plugins/Haar.h"
 #include "plugins/Lumen.h"
 #include "plugins/Nebula.h"
 #include "plugins/ParamHelpers.h"
@@ -123,6 +124,7 @@ TEST_CASE("The instruments' and Patina's presets are full and in range", "[plugi
     check(plugins::starbit::type, plugins::starbit::presets());
     check(plugins::lumen::type, plugins::lumen::presets());
     check(plugins::cirrus::type, plugins::cirrus::presets());
+    check(plugins::haar::type, plugins::haar::presets());
     check(plugins::patina::type, plugins::patina::presets());
     CHECK(plugins::factoryPresetErrors().empty());
 }

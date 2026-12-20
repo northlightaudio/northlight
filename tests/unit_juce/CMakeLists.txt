@@ -74,6 +74,7 @@ add_executable(northlight_juce_tests
     BloomCardTests.cpp
     MidiFaceTests.cpp
     CirrusCardTests.cpp
+    HaarCardTests.cpp
     CardSnapshotTests.cpp
     FeedbackHistoryTests.cpp
     ParamBinderTests.cpp

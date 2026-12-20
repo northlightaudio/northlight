@@ -65,6 +65,7 @@ add_executable(northlight_unit_tests
     plugins/ChordTests.cpp
     plugins/LumenTests.cpp
     plugins/CirrusTests.cpp
+    plugins/HaarTests.cpp
     engine/LoudnessTests.cpp
     engine/ExportTests.cpp
     engine/WriterTests.cpp

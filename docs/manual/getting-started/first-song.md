@@ -31,7 +31,7 @@ and put on headphones or turn on your speakers.
 ## Add an instrument
 
 A MIDI track holds notes, not sound: it plays them on an instrument. Northlight comes
-with seven instruments; this song uses Lumen, an electric piano.
+with eight instruments; this song uses Lumen, an electric piano.
 
 1. Click the **+** button (**Add track**) in the corner above the track list.
 2. Choose **MIDI track > With a new instrument > Lumen**.

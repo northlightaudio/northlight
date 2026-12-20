@@ -100,6 +100,10 @@ const std::map<std::string, std::string> goldenKeys{
      "op-4-release op-4-velocity op-4-key-scale algorithm feedback voice-mode glide "
      "pitch-envelope pitch-time lfo-shape lfo-rate lfo-sync lfo-pitch lfo-tone tone time "
      "high-cut width quality level"},
+    {"northlight.haar",
+     "tuning octave balance beat shape sub width stagger texture texture-level density focus height "
+     "pace swell sway waver cutoff resonance key-track drive rise fall velocity level decay shimmer "
+     "damping mix"},
     {"northlight.sampler",
      "root key-low key-high tune fine velocity attack decay sustain release start end loop "
      "loop-start loop-end loop-fade one-shot cutoff resonance filter-env voices glide level"},

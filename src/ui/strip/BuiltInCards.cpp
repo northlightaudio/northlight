@@ -13,6 +13,7 @@
 #include "plugins/Cirrus.h"
 #include "plugins/Exciter.h"
 #include "plugins/Glue.h"
+#include "plugins/Haar.h"
 #include "plugins/Lumen.h"
 #include "plugins/Nebula.h"
 #include "plugins/Orbit.h"
@@ -29,6 +30,7 @@
 #include "ui/strip/CirrusEditor.h"
 #include "ui/strip/EqGraph.h"
 #include "ui/strip/Graphs.h"
+#include "ui/strip/HaarEditor.h"
 #include "ui/strip/LumenCard.h"
 #include "ui/strip/NebulaEditor.h"
 #include "ui/strip/PulsarEditor.h"
@@ -795,6 +797,8 @@ createBuiltInCard(const Theme& theme, CardHost& host, core::Id channelId, const 
         return createLumenCard(theme, host, channelId, insert);
     if (insert.type == plugins::cirrus::type)
         return createCirrusEditor(theme, host, channelId, insert);
+    if (insert.type == plugins::haar::type)
+        return createHaarEditor(theme, host, channelId, insert);
     if (insert.type == plugins::sampler::type)
         return createSamplerEditor(theme, host, channelId, insert);
     if (auto face = createMidiFaceCard(theme, host, channelId, insert))

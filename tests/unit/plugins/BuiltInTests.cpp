@@ -7,6 +7,7 @@
 #include "plugins/Cirrus.h"
 #include "plugins/Exciter.h"
 #include "plugins/Glue.h"
+#include "plugins/Haar.h"
 #include "plugins/Lumen.h"
 #include "plugins/Nebula.h"
 #include "plugins/Orbit.h"
@@ -456,6 +457,7 @@ TEST_CASE("Every built-in has one parameter per entry of its enum", "[plugins][p
         {p::starbit::type, p::starbit::count},
         {p::lumen::type, p::lumen::count},
         {p::cirrus::type, p::cirrus::count},
+        {p::haar::type, p::haar::count},
         {p::sampler::type, p::sampler::count},
         {s::types::gate, s::gate::count},
         {s::types::eq, s::eq::count},

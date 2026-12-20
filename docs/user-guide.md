@@ -283,9 +283,10 @@ a plugin's own window, and adds a lane for it if it has none.
 ## Instruments and MIDI
 
 A MIDI track plays an instrument channel, so several MIDI tracks can play one
-instrument. Northlight comes with seven instruments: **Aurora**, a polysynth;
+instrument. Northlight comes with eight instruments: **Aurora**, a polysynth;
 **Pulsar**, a drum synth; **Nebula**, a pad synth; **Starbit**, a chiptune synth;
-**Lumen**, an electric piano; **Cirrus**, an FM synth; and the **Sampler**. Lumen is
+**Lumen**, an electric piano; **Cirrus**, an FM synth; **Haar**, a drone and texture
+synth; and the **Sampler**. Lumen is
 modelled, not sampled: drag across its tine to bring it closer to the pickup (more
 bark when you play hard), up and down to move it off the pickup's centre, and use
 the mod wheel to ride its tremolo. VST3 and CLAP instruments work the same way. The
@@ -306,6 +307,12 @@ stretches or shortens every envelope, so a preset can be made brighter or longer
 without editing four operators. Drag the loop on operator 4 for feedback, which
 turns its sine towards a saw. **High** quality runs the voices at twice the rate,
 so high, bright notes stay clean; **Eco** halves the work.
+
+**Haar** is for notes held a long time. Each is six strings in pure intervals over the
+root, chosen with the **Tuning** chip, with a texture of wind, bow, rain or dust ringing
+at the note. Drag across the sea to set how fast the strings beat against each other,
+and up and down for how much of the upper strings you hear. The strings enter one after
+another over the **Rise**, and **Pace** sets how slowly everything moves after that.
 
 The **piano roll** edits notes and velocities, with controller lanes for pitch bend,
 the mod wheel and any control change; the lane menu stacks up to four lanes and a

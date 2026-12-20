@@ -38,5 +38,6 @@ std::vector<EffectPreset> nebulaPresets();
 std::vector<EffectPreset> starbitPresets();
 std::vector<EffectPreset> lumenPresets();
 std::vector<EffectPreset> cirrusPresets();
+std::vector<EffectPreset> haarPresets();
 
 } // namespace northlight::plugins::presetlists

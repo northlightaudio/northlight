@@ -104,6 +104,7 @@ inline std::vector<std::string> builtInTypes()
             "northlight.starbit",
             "northlight.lumen",
             "northlight.cirrus",
+            "northlight.haar",
             "northlight.sampler",
             // The MIDI faces.
             "northlight.arpeggiator",

@@ -37,8 +37,8 @@ src/engine/rt   Real-time primitives: the guard and allocation hook, SPSC queue,
                 snapshot publisher, callback statistics, denormal flushing.
 src/plugins     The built-in processors behind the engine's insert interface:
                 utilities and effects, the channel strip modules and presets, the
-                instruments (Aurora, Pulsar, Nebula, Starbit, Lumen, Cirrus, Sampler)
-                and the MIDI effects (plugins/midi). No JUCE.
+                instruments (Aurora, Pulsar, Nebula, Starbit, Lumen, Cirrus, Haar,
+                Sampler) and the MIDI effects (plugins/midi). No JUCE.
 src/hosting     VST3 hosting through JUCE, CLAP hosting against its C ABI, the
                 plugin registry and blocklist, the out-of-process scanner.
 src/audio       The device layer (ASIO, Windows Audio, MIDI devices), the audio
@@ -583,6 +583,16 @@ know nothing format-specific.
   `Oversampler` a channel brings the sum down. Its face reads `cirrus::Activity`,
   as Pulsar's reads its own: the newest voice's operator levels and modulation
   depth, atomics written once a control step while an editor watches.
+- **Haar, the drone synth** (`plugins/Haar`) runs up to eight voices of six strings, a sub
+  and a texture: noise, or single grains, into three band-pass filters tuned to the note.
+  Every 32 samples a control step follows the parameters (smoothed over about 20 ms),
+  moves each voice's rise, fade and `Wander`s (random curves that never repeat) and sets
+  levels and the filter, stepped across the interval. The strings of a note start within a
+  fifth of a cycle of each other: at random, a pair that beats slowly could start
+  cancelled. A stolen voice fades for 30 ms before its new note starts. The voices share
+  a drive (tanh, anti-aliased by ADAA) and a `FeedbackNetwork` with long lines, sent less
+  the longer its decay, since a held note builds up in it. With no voice and no tail left,
+  a block costs nothing. Its face reads `haar::Activity`, as Cirrus's reads its own.
 - **VST3** is hosted through JUCE. **CLAP** is hosted directly against its C ABI,
   following its thread rules, with parameter events queued into the next block.
   Edits a plugin makes itself (its editor, its output events) reach the message

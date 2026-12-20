@@ -30,6 +30,8 @@ add_library(northlight_plugins STATIC
     TestPhrase.cpp
     Cirrus.h
     Cirrus.cpp
+    Haar.h
+    Haar.cpp
     fm/Fm.h
     fm/Fm.cpp
     SampleLoader.h
