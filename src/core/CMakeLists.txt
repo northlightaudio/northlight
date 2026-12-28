@@ -7,6 +7,8 @@ add_library(northlight_core STATIC
     TempoMap.h
     TempoMap.cpp
     Vocal.h
+    VocalTiming.h
+    VocalTiming.cpp
     NoteNames.h
     NoteNames.cpp
     Command.h

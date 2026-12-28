@@ -621,7 +621,7 @@ struct Project
 {
     // Raised when a model change reaches the file. New fields are optional with
     // defaults, so older files load without an upgrade chain (none before 1.0).
-    static constexpr int schemaVersion = 20;
+    static constexpr int schemaVersion = 21;
     static constexpr int oldestReadableVersion = 2; // older files are refused
 
     std::string name = "Untitled";

@@ -16,6 +16,7 @@ add_executable(northlight_unit_tests
     core/CompingTests.cpp
     core/ArrangeCommandsTests.cpp
     core/NoteNamesTests.cpp
+    core/VocalTimingTests.cpp
     core/MidiFxCommandTests.cpp
     engine/RtPrimitivesTests.cpp
     engine/EngineTests.cpp
@@ -78,6 +79,7 @@ add_executable(northlight_unit_tests
     engine/AutomationTests.cpp
     engine/FxTrackTests.cpp
     engine/PitchTests.cpp
+    engine/TimingEditTests.cpp
     engine/StretchTests.cpp
     engine/FreezeTests.cpp
     engine/VoiceTests.cpp

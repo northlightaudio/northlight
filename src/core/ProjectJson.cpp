@@ -189,6 +189,10 @@ json clipToJson(const AudioClip& c)
                 nj["gainDb"] = n.gainDb;
             if (n.muted)
                 nj["muted"] = true;
+            if (n.startShift != 0)
+                nj["startShift"] = n.startShift;
+            if (n.endShift != 0)
+                nj["endShift"] = n.endShift;
             notes.push_back(std::move(nj));
         }
         json segments = json::array();
@@ -251,6 +255,8 @@ AudioClip clipFromJson(const json& j)
                 note.transitionOut = nj.value("transitionOut", SamplePosition{0});
                 note.gainDb = nj.value("gainDb", 0.0f);
                 note.muted = nj.value("muted", false);
+                note.startShift = nj.value("startShift", SamplePosition{0});
+                note.endShift = nj.value("endShift", SamplePosition{0});
                 c.vocal.notes.push_back(note);
             }
         if (const auto s = it->find("segments"); s != it->end() && s->is_array())

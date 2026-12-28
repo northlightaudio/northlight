@@ -1,7 +1,7 @@
 # 15. Vocal timing edits
 
-**Status: proposed.** Only the listening check (step 1 of [Build order](#build-order)) is
-done. Extends [pitch-editing.md](pitch-editing.md).
+**Status: in progress.** Steps 1 and 2 of [Build order](#build-order) are done; nothing a
+user can reach yet. Extends [pitch-editing.md](pitch-editing.md).
 
 Moving and stretching the notes of a vocal in time, inside pitch mode: pull a late
 word onto the beat, hold a last note longer, shorten one that hangs over. The
@@ -67,13 +67,15 @@ The longest silence of at least 60 ms in a gap is its **flexible** part.
 
 | The gap between two notes | What happens |
 |---|---|
-| Has a flexible silence | What comes before the silence moves with the note before; what comes after moves with the note after. The silence takes up the difference, down to 50 ms |
+| Has a flexible silence | What comes before the silence moves with the note before; what comes after moves with the note after. The silence takes up the difference, down to 60 ms |
 | Has none ("sunset": a consonant and no pause) | The gap keeps its length, and the two notes are **linked** through it: the end of one and the start of the next move together |
 | Is no gap: the notes join | Linked: one edge, shared |
 
 So the "s" of "sun" travels with its vowel, and so does a breath just before the
 phrase. Linked notes always have equal shifts on the two sides of the link; the edit
-functions keep it so.
+functions keep it so. If the silence between two notes is marked as a breath after they
+were moved apart, the longest part of the gap goes on taking up the difference, so
+neither note jumps.
 
 Before the first note and after the last one, the end of the media counts as a
 silence that can grow (digital silence) but not shrink.
@@ -89,7 +91,8 @@ end that the "at most a third" rule shortens a protected part.
 
 **Limits:** the middle of a note plays between half and twice its recorded length. A
 drag stops at the first limit it meets, in the dragged notes or in a linked
-neighbour, or when a silence is down to 50 ms. Nothing pushes further notes along.
+neighbour, or when a silence is down to 60 ms (its two copied
+ends and the crossfade between them, see [Rendering](#rendering)). Nothing pushes further notes along.
 
 ## Rendering
 
@@ -219,7 +222,8 @@ singers place words.
 - **Alt+Left / Alt+Right** move the selected notes 10 ms (with Shift, 1 ms), with any
   tool. This matches Up / Down for pitch.
 - The note menu gains **Snap start to grid** and **Reset timing**. Each acts on the
-  selection and is one undo step. Reset timing also returns the edges linked to it.
+  selection and is one undo step. Reset timing also returns the edges linked to it. Where
+  a neighbour that stays moved is in the way, it goes back as far as the limits allow.
 - The existing pitch reset leaves timing alone.
 
 ### Inspector
@@ -268,7 +272,8 @@ not while painting.
 
 1. **Listening check. Done.** `tests/hardware/RetimeListenTool.cpp` rendered ten held
    notes at 50 to 400% with both methods; Signalsmith Stretch was chosen.
-2. The model, the map, the edit functions and the file format.
+2. **The model, the map, the edit functions and the file format. Done.** A timing edit
+   plays as recorded until step 3.
 3. Rendering and the span swap, through playback, bounce, freeze and clip stretch. Then
    a second listen, for what the first did not cover: the make-up gain, and notes both
    stretched and pitch-edited.

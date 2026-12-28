@@ -361,7 +361,11 @@ the last two seconds is never evicted, and a new block that would need to is dro
 (the view keeps drawing peaks there), so loading can never loop. Time-stretch and transposition render in the background
 with Signalsmith Stretch; playback starts on the part already rendered. Vocal pitch
 editing analyses a clip in the background and re-renders edited phrases with an
-in-house PSOLA renderer. The two compose in `MediaCache::sourceForClip`: the vocal hook
+in-house PSOLA renderer. A vocal note can also hold how far its edges were moved in
+time: `core::VocalTiming` turns an edit into the map between recorded and played time, and
+`engine/pitch/VocalOps` moves and stretches notes within their limits. Nothing renders
+or offers timing edits yet ([timing-edits.md](design/screens/timing-edits.md)). The
+stretch and the pitch edits compose in `MediaCache::sourceForClip`: the vocal hook
 runs first and returns a `PitchEditedSource` (the rendered phrases over the media),
 then a stretched or transposed clip goes through the stretch hook, which takes that
 source's spans into its render key and lays them over the media it loads itself before

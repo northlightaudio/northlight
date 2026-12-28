@@ -35,13 +35,18 @@ struct VocalNote
     SamplePosition transitionIn = 0, transitionOut = 0;
     float gainDb = 0.0f;
     bool muted = false;
+    // Timing (core/VocalTiming.h): how much later than recorded the note's start and end
+    // play, in source samples (negative: earlier).
+    SamplePosition startShift = 0, endShift = 0;
 
     SamplePosition length() const noexcept { return end - start; }
+    bool isRetimed() const noexcept { return startShift != 0 || endShift != 0; }
     float shift() const noexcept { return target - centre; }
     // Whether the note plays exactly as recorded.
     bool isIdentity() const noexcept
     {
-        return target == centre && drift == 1.0f && vibrato == 1.0f && gainDb == 0.0f && !muted;
+        return target == centre && drift == 1.0f && vibrato == 1.0f && gainDb == 0.0f && !muted &&
+               !isRetimed();
     }
     bool operator==(const VocalNote&) const = default;
 };
