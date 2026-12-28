@@ -271,25 +271,38 @@ std::shared_ptr<const AudioSource> VocalService::sourceFor(const core::AudioClip
 
     std::vector<std::shared_ptr<const pitch::RenderedSpan>> spans;
     RenderJob job{media, clip.vocal, {}};
+    bool retimed = clip.vocal.isRetimed();
     {
         std::lock_guard lock(mutex_);
-        const auto& previous = clipSpans_[clip.id];
+        auto& last = clipSpans_[clip.id];
+        last.wanted.clear();
+        // Between two sets of spans where either has timing, all of one or all of the other.
+        const bool whole = !synchronous_ && (retimed || last.retimed);
+        bool complete = true;
         for (const auto& plan : plans)
         {
+            last.wanted.push_back(plan.key);
             if (const auto it = spans_.find(plan.key); it != spans_.end())
             {
                 spans.push_back(it->second);
                 continue;
             }
+            complete = false;
             if (!pending_.contains(plan.key))
             {
                 job.plans.push_back(plan);
                 pending_.insert(plan.key);
             }
             // While it renders, the clip's last render of the same stretch plays on.
-            for (const auto& old : previous)
-                if (old->start == plan.start && old->length() == plan.end - plan.start)
-                    spans.push_back(old);
+            if (!whole)
+                for (const auto& old : last.playing)
+                    if (old->start == plan.start && old->length() == plan.end - plan.start)
+                        spans.push_back(old);
+        }
+        if (whole && !complete)
+        {
+            spans = last.playing;
+            retimed = last.retimed;
         }
     }
     if (!job.plans.empty())
@@ -314,7 +327,9 @@ std::shared_ptr<const AudioSource> VocalService::sourceFor(const core::AudioClip
     }
     {
         std::lock_guard lock(mutex_);
-        clipSpans_[clip.id] = spans;
+        auto& last = clipSpans_[clip.id];
+        last.playing = spans;
+        last.retimed = retimed;
         prune();
     }
     return std::make_shared<PitchEditedSource>(std::move(base), std::move(spans));
@@ -322,21 +337,33 @@ std::shared_ptr<const AudioSource> VocalService::sourceFor(const core::AudioClip
 
 void VocalService::prune()
 {
-    // Keeps what clips play and the most recent renders (undo comes back to them).
+    // Keeps what clips play, what they are waiting for and the most recent renders (undo
+    // comes back to them).
     constexpr size_t keepRecent = 192;
     if (spans_.size() <= keepRecent)
         return;
     std::set<const pitch::RenderedSpan*> playing;
-    for (const auto& [id, list] : clipSpans_)
-        for (const auto& s : list)
+    std::set<std::uint64_t> wanted;
+    for (const auto& [id, clip] : clipSpans_)
+    {
+        for (const auto& s : clip.playing)
             playing.insert(s.get());
+        wanted.insert(clip.wanted.begin(), clip.wanted.end());
+    }
+    std::deque<std::uint64_t> kept;
     while (spans_.size() > keepRecent && !spanOrder_.empty())
     {
         const auto key = spanOrder_.front();
         spanOrder_.pop_front();
-        if (const auto it = spans_.find(key); it != spans_.end() && !playing.contains(it->second.get()))
+        const auto it = spans_.find(key);
+        if (it == spans_.end())
+            continue;
+        if (playing.contains(it->second.get()) || wanted.contains(key))
+            kept.push_back(key); // its turn comes again once nothing uses it
+        else
             spans_.erase(it);
     }
+    spanOrder_.insert(spanOrder_.begin(), kept.begin(), kept.end());
 }
 
 bool VocalService::isBusy() const

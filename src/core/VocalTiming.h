@@ -36,6 +36,8 @@ inline constexpr double silenceEdgeSeconds = 0.025; // a silence's ends that mov
 // a 10 ms crossfade between them.
 inline constexpr double shortestSilenceSeconds = 0.060;
 
+// How much of a silence of this length moves with the note at each end of it.
+SamplePosition silenceEdge(SamplePosition length, double sampleRate) noexcept;
 // The end of the edit's media: its notes and segments cover all of it.
 SamplePosition mediaEnd(const VocalEdit& edit) noexcept;
 // The part of a note that stretches.

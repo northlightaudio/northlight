@@ -1,6 +1,6 @@
 # 15. Vocal timing edits
 
-**Status: in progress.** Steps 1 and 2 of [Build order](#build-order) are done; nothing a
+**Status: in progress.** Steps 1 to 3 of [Build order](#build-order) are done; nothing a
 user can reach yet. Extends [pitch-editing.md](pitch-editing.md).
 
 Moving and stretching the notes of a vocal in time, inside pitch mode: pull a late
@@ -139,10 +139,10 @@ Details that matter:
   matches playback.
 - **Stereo.** Both channels go through one instance, so the image holds.
 - **Level.** Each stretched note gets one make-up gain, eased in and out over its
-  middle, that brings it back to its recorded level. The listening check did not have
-  this, so it needs a listen when it is built.
-- **Pitch and time together** means two processes on one note. The listening check
-  covered stretching only, so this needs a listen too.
+  middle, that brings it back to its recorded level. The first listening check did
+  not have this; the second did.
+- **Pitch and time together** means two processes on one note. The first
+  listening check covered stretching only; the second covered both.
 - **A stretched clip** (`AudioClip::stretch`) puts a retimed note through the library a
   second time. Accepted for the first version.
 
@@ -272,11 +272,10 @@ not while painting.
 
 1. **Listening check. Done.** `tests/hardware/RetimeListenTool.cpp` rendered ten held
    notes at 50 to 400% with both methods; Signalsmith Stretch was chosen.
-2. **The model, the map, the edit functions and the file format. Done.** A timing edit
-   plays as recorded until step 3.
-3. Rendering and the span swap, through playback, bounce, freeze and clip stretch. Then
-   a second listen, for what the first did not cover: the make-up gain, and notes both
-   stretched and pitch-edited.
+2. **The model, the map, the edit functions and the file format. Done.**
+3. **Rendering and the span swap**, through playback, bounce, freeze and clip stretch.
+   **Done**, with a second listen (`northlight_retime_listen --renderer`) for what the
+   first did not cover: the make-up gain, and notes both stretched and pitch-edited.
 4. The other readers, waveforms first.
 5. The Time tool, keys, menu, Inspector, launch flag and manual page.
 
@@ -322,5 +321,8 @@ does is also drawn and bounced correctly.
 
 1. Is 2× enough for holding a last note? The listening check rendered 3× and
    4× too, but no limit was picked from it.
-2. Should Normalise and Convert to MIDI start hearing pitch and gain edits in the same
+2. Is there enough room to stretch? In seven real vocal takes, dragging the end of a note
+   of at least 0.3 s reached 125% for 29 of 107 notes, 150% for 10 and 200% for 3. The
+   next silence or linked neighbour stops the rest before the 2× limit does.
+3. Should Normalise and Convert to MIDI start hearing pitch and gain edits in the same
    release, or in a change of their own first?

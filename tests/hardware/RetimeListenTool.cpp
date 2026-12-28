@@ -1,14 +1,17 @@
 // Listening check for vocal timing edits (docs/design/screens/timing-edits.md, "Build
 // order", step 1): stretches held notes of real vocals with a prototype of the PSOLA
 // retiming and with Signalsmith Stretch, and writes both as WAV files, a page to
-// compare them blind, and a table of measurements. A prototype: nothing in the app
-// uses it. Reads its inputs and never writes beside them.
+// compare them blind, and a table of measurements. The prototypes are not used by the
+// app; --renderer plays the app's own rendering of timing edits instead, alone and with
+// pitch edits (step 3). Reads its inputs and never writes beside them.
 //
-//   northlight_retime_listen --out <folder> [--threads 4] <vocal.wav>...
+//   northlight_retime_listen --out <folder> [--threads 4] [--renderer] <vocal.wav>...
 //   northlight_retime_listen --self-test
 
 #include "engine/WavFile.h"
 #include "engine/pitch/PitchAnalysis.h"
+#include "engine/pitch/VocalOps.h"
+#include "engine/pitch/VocalRender.h"
 
 #if defined(_MSC_VER)
 #pragma warning(push, 0)
@@ -655,6 +658,150 @@ summary();
 </script></html>
 )html";
 
+// ----- the app's renderer --------------------------------------------------------------------
+
+const char* const rendererTail = R"html(];
+document.querySelector("h1").textContent = "Timing edits: second listen";
+document.querySelectorAll("body > p")[0].textContent = "The app's own rendering, inside the phrase it was sung in. Listen for the note's level against its neighbours, and for notes both stretched and pitch-edited.";
+document.getElementById("reveal").remove();
+const marks = ["Good", "Audible", "Bad"], store = "timing-second-listen", ratings = JSON.parse(localStorage.getItem(store) || "{}");
+const el = (tag, text, parent) => { const e = document.createElement(tag); if (text) e.textContent = text; parent.append(e); return e; };
+const summary = () => { const lines = Object.entries(ratings).map(([k, v]) => `${k}: ${v}`).sort(); document.getElementById("summary").textContent = lines.join("\n") || "Nothing rated yet."; return lines.join("\n"); };
+for (const x of examples) {
+  const box = document.getElementById("list");
+  el("h2", x.id, box); el("p", x.about, box);
+  const table = el("table", "", box);
+  for (const [file, label] of x.rows) {
+    const row = el("tr", "", table); el("td", label, row);
+    const a = el("audio", "", el("td", "", row)); a.controls = true; a.preload = "none"; a.src = file + ".wav";
+    const bar = el("td", "", row);
+    if (!file.endsWith("_recorded")) for (const m of marks) {
+      const b = el("button", m, bar); b.setAttribute("aria-pressed", ratings[file] === m);
+      b.onclick = () => { ratings[file] = m; localStorage.setItem(store, JSON.stringify(ratings)); for (const o of bar.children) o.setAttribute("aria-pressed", o === b); summary(); };
+    }
+  }
+}
+document.getElementById("copy").onclick = () => navigator.clipboard.writeText(summary());
+document.addEventListener("play", e => { for (const a of document.querySelectorAll("audio")) if (a !== e.target) a.pause(); }, true);
+summary();
+</script></html>
+)html";
+
+// One edit of a note, as the Time and Pitch tools would make it.
+struct Variant
+{
+    const char* name;
+    const char* label;
+    int percent; // of the note's middle, by dragging its end; 100 leaves it
+    int moveMs;  // the whole note
+    float cents;
+};
+constexpr std::array variants{Variant{"recorded", "As recorded", 100, 0, 0.0f},
+                              Variant{"75", "75%", 75, 0, 0.0f},
+                              Variant{"125", "125%", 125, 0, 0.0f},
+                              Variant{"150", "150%", 150, 0, 0.0f},
+                              Variant{"200", "200%", 200, 0, 0.0f},
+                              Variant{"up", "Up a semitone only", 100, 0, 100.0f},
+                              Variant{"150-up", "150% and up a semitone", 150, 0, 100.0f},
+                              Variant{"150-down", "150% and down two semitones", 150, 0, -200.0f},
+                              Variant{"75-up", "75% and up a semitone", 75, 0, 100.0f},
+                              Variant{"early", "80 ms earlier", 100, -80, 0.0f},
+                              Variant{"late", "80 ms later", 100, 80, 0.0f}};
+
+// Whether a note's end can be dragged until its middle plays at 150%: the renderer's set is
+// chosen from notes with that much room.
+bool hasRoom(const PitchAnalysis& a, const Candidate& c)
+{
+    auto edit = a.initialEdit();
+    for (auto& n : edit.notes)
+        n.id = n.start == c.note.start ? 1 : 0;
+    const auto wanted = (c.middle.end - c.middle.start) / 2;
+    return engine::pitch::setNoteEdge(edit, a.sampleRate, 1, engine::pitch::NoteEdge::end, wanted) == wanted;
+}
+
+bool writeRenderer(const std::vector<Input>& inputs,
+                   const std::vector<Candidate>& chosen,
+                   const std::filesystem::path& folder)
+{
+    std::ofstream page(folder / "index.html", std::ios::binary);
+    page << pageHead;
+    for (size_t e = 0; e < chosen.size(); ++e)
+    {
+        const auto& c = chosen[e];
+        const auto& input = inputs[c.file];
+        const auto& a = input.analysis;
+        char id[64], about[512];
+        std::snprintf(id, sizeof id, "%02zu-%s", e + 1, c.kind.c_str());
+        std::snprintf(about,
+                      sizeof about,
+                      "%s at %.1f s. The note starts 1.5 s in and lasts %.2f s.",
+                      input.name.c_str(),
+                      static_cast<double>(c.note.start) / a.sampleRate,
+                      c.seconds);
+        std::printf("%s: %s\n", id, about);
+        page << "{id:\"" << id << "\",about:\"" << escaped(about) << "\",rows:[";
+        auto original = a.initialEdit();
+        core::Id next = 1, target = 0;
+        for (auto& n : original.notes)
+        {
+            n.id = next++;
+            if (n.start == c.note.start)
+                target = n.id;
+        }
+        const auto length = c.middle.end - c.middle.start;
+        for (const auto& v : variants)
+        {
+            auto edit = original;
+            const auto wanted = length * v.percent / 100 - length;
+            const auto move = static_cast<std::int64_t>(v.moveMs * a.sampleRate / 1000.0);
+            auto got = wanted + move;
+            edit.findNote(target)->target += v.cents;
+            if (wanted != 0)
+                got = engine::pitch::setNoteEdge(
+                    edit, a.sampleRate, target, engine::pitch::NoteEdge::end, wanted);
+            else if (move != 0)
+                got = engine::pitch::moveNotes(edit, a.sampleRate, {target}, move);
+            const auto& note = *edit.findNote(target);
+            std::string label = v.label;
+            if (got != wanted + move) // its neighbours left no more room
+            {
+                if (std::abs(got) < std::abs(wanted + move) / 2)
+                    continue;
+                label +=
+                    " (reached " +
+                    (wanted != 0
+                         ? std::to_string(100 * (length + got) / length) + "%"
+                         : std::to_string(std::llround(1000.0 * static_cast<double>(got) / a.sampleRate)) +
+                               " ms") +
+                    ")";
+            }
+            auto out = input.media;
+            const auto shift = engine::pitch::shiftCurve(a, edit);
+            for (const auto& plan : engine::pitch::planSpans(a, edit, 1))
+            {
+                const auto span = engine::pitch::renderSpan({input.media}, a, edit, shift, plan);
+                std::copy(span.channels[0].begin(), span.channels[0].end(), out.begin() + span.start);
+            }
+            const auto margin = static_cast<std::int64_t>(1.5 * a.sampleRate);
+            const auto from = std::max<std::int64_t>(0, c.note.start - margin);
+            const auto to = std::min(a.length, c.note.end + margin);
+            const std::string file = std::string(id) + "_" + v.name;
+            if (!writeWav(
+                    folder / (file + ".wav"), Samples(out.begin() + from, out.begin() + to), a.sampleRate))
+                return false;
+            std::printf(
+                "  %-28s level %+.2f dB\n",
+                label.c_str(),
+                20.0 * std::log10(rms(out, c.middle.start + note.startShift, c.middle.end + note.endShift) /
+                                  rms(input.media, c.middle.start, c.middle.end)));
+            page << "[\"" << file << "\",\"" << label << "\"],";
+        }
+        page << "]},\n";
+    }
+    page << rendererTail;
+    return page.good();
+}
+
 // ----- the self-test -------------------------------------------------------------------------
 
 // A synthetic held note with vibrato, breath over it and a pause on both sides.
@@ -732,6 +879,7 @@ int main(int argc, char** argv)
     std::filesystem::path folder;
     std::vector<std::string> paths;
     int threads = 0;
+    bool renderer = false;
     for (int i = 1; i < argc; ++i)
     {
         const std::string arg = argv[i];
@@ -739,6 +887,8 @@ int main(int argc, char** argv)
             return selfTest();
         if (arg == "--out" && i + 1 < argc)
             folder = argv[++i];
+        else if (arg == "--renderer")
+            renderer = true;
         else if (arg == "--threads" && i + 1 < argc)
             threads = std::atoi(argv[++i]);
         else
@@ -746,7 +896,7 @@ int main(int argc, char** argv)
     }
     if (folder.empty() || paths.empty())
     {
-        std::printf("northlight_retime_listen --out <folder> [--threads <n>] <vocal.wav>...\n"
+        std::printf("northlight_retime_listen --out <folder> [--threads <n>] [--renderer] <vocal.wav>...\n"
                     "northlight_retime_listen --self-test\n");
         return 2;
     }
@@ -775,6 +925,9 @@ int main(int argc, char** argv)
         candidates.insert(candidates.end(), found.begin(), found.end());
         inputs.push_back(std::move(input));
     }
+    if (renderer)
+        std::erase_if(candidates,
+                      [&inputs](const Candidate& c) { return !hasRoom(inputs[c.file].analysis, c); });
     const auto chosen = choose(std::move(candidates));
     if (chosen.empty())
     {
@@ -784,6 +937,12 @@ int main(int argc, char** argv)
 
     std::error_code ec;
     std::filesystem::create_directories(folder, ec);
+    if (renderer)
+    {
+        const bool written = writeRenderer(inputs, chosen, folder);
+        std::printf(written ? "wrote %s\n" : "could not write to %s\n", folder.string().c_str());
+        return written ? 0 : 1;
+    }
     std::ofstream page(folder / "index.html", std::ios::binary), table(folder / "measurements.csv");
     page << pageHead;
     table

@@ -26,6 +26,12 @@ along(SamplePosition from, SamplePosition to, SamplePosition start, SamplePositi
 namespace vocaltiming
 {
 
+SamplePosition silenceEdge(SamplePosition length, double sampleRate) noexcept
+{
+    const auto edge = samples(silenceEdgeSeconds, sampleRate);
+    return length > 2 * edge ? edge : length / 3;
+}
+
 SamplePosition mediaEnd(const VocalEdit& edit) noexcept
 {
     SamplePosition end = 0;
@@ -84,7 +90,6 @@ VocalTiming::VocalTiming(const VocalEdit& edit, double sampleRate)
     if (!edit.active() ||
         std::none_of(notes.begin(), notes.end(), [](const VocalNote& n) { return n.isRetimed(); }))
         return;
-    const auto edge = samples(vocaltiming::silenceEdgeSeconds, sampleRate);
     points_.reserve(notes.size() * 8 + 6);
     for (std::size_t i = 0; i <= notes.size(); ++i)
     {
@@ -94,8 +99,7 @@ VocalTiming::VocalTiming(const VocalEdit& edit, double sampleRate)
         const auto after = last ? 0 : notes[i].startShift;
         if (gap.flexible())
         {
-            const auto length = gap.silence.length();
-            const auto keep = length > 2 * edge ? edge : length / 3;
+            const auto keep = vocaltiming::silenceEdge(gap.silence.length(), sampleRate);
             if (first)
                 add(0, 0);
             add(gap.silence.start + keep, before);

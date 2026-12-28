@@ -93,6 +93,14 @@ struct VocalEdit
                 return true;
         return false;
     }
+    // Whether any note plays at another time than recorded.
+    bool isRetimed() const noexcept
+    {
+        for (const auto& n : notes)
+            if (n.isRetimed())
+                return active();
+        return false;
+    }
     VocalNote* findNote(Id noteId) noexcept
     {
         for (auto& n : notes)

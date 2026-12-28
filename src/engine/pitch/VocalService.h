@@ -25,7 +25,9 @@
 // clip's source (MediaCache's clip hook): a clip whose edit changes the sound gets a
 // PitchEditedSource that plays the rendered spans over its ordinary source. Spans
 // still rendering are left out (or the clip's previous render of the same span
-// plays) and onChanged fires when they are ready so the owner recompiles; the audio
+// plays) and onChanged fires when they are ready so the owner recompiles. Timing edits
+// move spans about, so with them a clip changes from one whole set of spans to the next:
+// old and new together could play a word twice or not at all. The audio
 // thread only ever sees finished, immutable spans.
 //
 // Controller-thread API (the message thread, or a bounce's own thread when
@@ -137,8 +139,13 @@ private:
     std::set<std::uint64_t> pending_; // span keys queued or rendering
     std::map<std::uint64_t, std::shared_ptr<const pitch::RenderedSpan>> spans_;
     std::deque<std::uint64_t> spanOrder_; // oldest first, for pruning
-    std::map<core::Id, std::vector<std::shared_ptr<const pitch::RenderedSpan>>>
-        clipSpans_; // last given per clip
+    struct ClipSpans
+    {
+        std::vector<std::shared_ptr<const pitch::RenderedSpan>> playing; // last given
+        std::vector<std::uint64_t> wanted;                               // the keys its edit asks for
+        bool retimed = false; // `playing` belongs to an edit with timing
+    };
+    std::map<core::Id, ClipSpans> clipSpans_;
     int running_ = 0;
     bool quit_ = false;
     std::thread worker_;

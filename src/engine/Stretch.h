@@ -55,6 +55,18 @@ void stretchAudio(const std::vector<const float*>& input,
                   double semitones,
                   const std::function<void(std::int64_t done)>& progress = {});
 
+// Stretches at a speed that follows a map: output sample t (from <= t < to) plays input
+// position positionAt(t), which must increase with t and run at normal speed for a moment
+// before `from`. `read(channel, position)` gives the input at any position. The channels
+// go through together. Not real-time; the same input always gives the same output.
+std::vector<std::vector<float>>
+stretchAlong(int channels,
+             double sampleRate,
+             std::int64_t from,
+             std::int64_t to,
+             const std::function<float(int channel, std::int64_t position)>& read,
+             const std::function<double(double t)>& positionAt);
+
 // One render: a range of a file's samples, stretched.
 struct StretchRender
 {

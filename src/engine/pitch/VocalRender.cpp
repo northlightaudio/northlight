@@ -1,6 +1,8 @@
 #include "engine/pitch/VocalRender.h"
 
+#include "core/VocalTiming.h"
 #include "engine/Gain.h"
+#include "engine/Stretch.h"
 #include "engine/pitch/BoxSmooth.h"
 
 #include <algorithm>
@@ -78,6 +80,103 @@ gainEnvelope(const core::VocalEdit& edit, double rate, std::int64_t start, std::
 bool changesPitch(const core::VocalNote& n) noexcept
 {
     return n.target != n.centre || n.drift != 1.0f || n.vibrato != 1.0f;
+}
+
+// Everything that decides a span's samples: `from` to `to` is the recording it is made of.
+std::uint64_t spanKey(const core::VocalEdit& edit,
+                      const SpanPlan& s,
+                      std::int64_t from,
+                      std::int64_t to,
+                      std::int64_t margin,
+                      std::uint64_t mediaKey)
+{
+    std::uint64_t h = hashBytes(&mediaKey, sizeof mediaKey);
+    const int version = PitchAnalysis::version;
+    h = hashBytes(&version, sizeof version, h);
+    h = hashBytes(&s.start, sizeof s.start, h);
+    h = hashBytes(&s.end, sizeof s.end, h);
+    h = hashBytes(&s.pitch, sizeof s.pitch, h);
+    if (s.part != SpanPlan::Part::recorded)
+    {
+        const std::int64_t part[] = {static_cast<std::int64_t>(s.part), s.from, s.to};
+        h = hashBytes(part, sizeof part, h);
+    }
+    if (s.part != SpanPlan::Part::silence)
+        for (const auto& n : edit.notes)
+            if (n.end > from - margin && n.start < to + margin)
+            {
+                const float values[] = {
+                    n.centre, n.target, n.drift, n.vibrato, n.gainDb, n.muted ? 1.0f : 0.0f};
+                const std::int64_t times[] = {
+                    n.start, n.end, n.transitionIn, n.transitionOut, n.startShift, n.endShift};
+                h = hashBytes(values, sizeof values, h);
+                h = hashBytes(times, sizeof times, h);
+            }
+    for (const auto& seg : edit.segments)
+        if (seg.end > from && seg.start < to)
+        {
+            const float values[] = {seg.gainDb, seg.muted ? 1.0f : 0.0f};
+            const std::int64_t times[] = {seg.start, seg.end};
+            h = hashBytes(values, sizeof values, h);
+            h = hashBytes(times, sizeof times, h);
+        }
+    return h;
+}
+
+// A retimed edit's spans, in played time, end to end where they meet: each group of
+// linked notes with the breaths, consonants and silence edges that move with it, and the
+// inside of each silence between the groups. What plays as recorded gets none.
+std::vector<SpanPlan> planRetimed(const PitchAnalysis& a, const core::VocalEdit& edit, std::uint64_t mediaKey)
+{
+    std::vector<SpanPlan> spans;
+    const core::VocalTiming timing(edit, a.sampleRate);
+    // The ends of the media stay put, whatever moved beside them.
+    const auto playedAt = [&](std::int64_t recorded)
+    {
+        if (recorded <= 0 || recorded >= a.length)
+            return std::clamp<std::int64_t>(recorded, 0, a.length);
+        return std::clamp<std::int64_t>(
+            std::llround(timing.played(static_cast<double>(recorded))), 0, a.length);
+    };
+    const auto add = [&](SpanPlan::Part part, std::int64_t from, std::int64_t to, size_t first, size_t last)
+    {
+        SpanPlan s;
+        s.part = part;
+        s.from = from;
+        s.to = to;
+        s.start = playedAt(from);
+        s.end = playedAt(to);
+        if (s.end <= s.start)
+            return;
+        bool changed = s.start != from || s.end != to;
+        for (size_t i = first; i < last; ++i)
+        {
+            s.pitch = s.pitch || changesPitch(edit.notes[i]);
+            changed = changed || !edit.notes[i].isIdentity();
+        }
+        for (const auto& seg : edit.segments)
+            changed = changed || (!seg.isIdentity() && seg.end > from && seg.start < to);
+        if (!changed)
+            return;
+        s.key = spanKey(edit, s, from, to, 0, mediaKey);
+        spans.push_back(s);
+    };
+    std::int64_t from = 0;
+    size_t first = 0;
+    for (size_t i = 0; i <= edit.notes.size(); ++i)
+    {
+        const auto gap = core::vocaltiming::gapBefore(edit, i, a.sampleRate);
+        if (!gap.flexible())
+            continue;
+        const auto edge = core::vocaltiming::silenceEdge(gap.silence.length(), a.sampleRate);
+        const auto inner = gap.silence.start + edge, outer = gap.silence.end - edge;
+        add(SpanPlan::Part::phrase, from, inner, first, i);
+        add(SpanPlan::Part::silence, inner, outer, i, i);
+        from = outer;
+        first = i;
+    }
+    add(SpanPlan::Part::phrase, from, a.length, first, edit.notes.size());
+    return spans;
 }
 
 struct VoicedRun
@@ -340,6 +439,8 @@ std::vector<SpanPlan> planSpans(const PitchAnalysis& a, const core::VocalEdit& e
     std::vector<SpanPlan> spans;
     if (!edit.active() || a.hop <= 0)
         return spans;
+    if (edit.isRetimed())
+        return planRetimed(a, edit, mediaKey);
     const auto margin = static_cast<std::int64_t>(spanMarginSeconds * a.sampleRate);
     const auto& notes = edit.notes;
     // Phrases: runs of joined notes.
@@ -357,13 +458,12 @@ std::vector<SpanPlan> planSpans(const PitchAnalysis& a, const core::VocalEdit& e
         if (pitch || gain)
             spans.push_back(SpanPlan{std::max<std::int64_t>(0, notes[i].start - margin),
                                      std::min(a.length, notes[j - 1].end + margin),
-                                     pitch,
-                                     0});
+                                     pitch});
         i = j;
     }
     for (const auto& s : edit.segments)
         if (!s.isIdentity())
-            spans.push_back(SpanPlan{s.start, s.end, false, 0});
+            spans.push_back(SpanPlan{s.start, s.end, false});
     std::sort(
         spans.begin(), spans.end(), [](const SpanPlan& x, const SpanPlan& y) { return x.start < y.start; });
     std::vector<SpanPlan> merged;
@@ -377,46 +477,41 @@ std::vector<SpanPlan> planSpans(const PitchAnalysis& a, const core::VocalEdit& e
         else
             merged.push_back(s);
     }
-    // Keys: everything that decides the span's samples.
     for (auto& s : merged)
-    {
-        std::uint64_t h = hashBytes(&mediaKey, sizeof mediaKey);
-        const int version = PitchAnalysis::version;
-        h = hashBytes(&version, sizeof version, h);
-        h = hashBytes(&s.start, sizeof s.start, h);
-        h = hashBytes(&s.end, sizeof s.end, h);
-        h = hashBytes(&s.pitch, sizeof s.pitch, h);
-        for (const auto& n : notes)
-            if (n.end > s.start - margin && n.start < s.end + margin)
-            {
-                const float values[] = {
-                    n.centre, n.target, n.drift, n.vibrato, n.gainDb, n.muted ? 1.0f : 0.0f};
-                const std::int64_t times[] = {n.start, n.end, n.transitionIn, n.transitionOut};
-                h = hashBytes(values, sizeof values, h);
-                h = hashBytes(times, sizeof times, h);
-            }
-        for (const auto& seg : edit.segments)
-            if (seg.end > s.start && seg.start < s.end)
-            {
-                const float values[] = {seg.gainDb, seg.muted ? 1.0f : 0.0f};
-                const std::int64_t times[] = {seg.start, seg.end};
-                h = hashBytes(values, sizeof values, h);
-                h = hashBytes(times, sizeof times, h);
-            }
-        s.key = h;
-    }
+        s.key = spanKey(edit, s, s.start, s.end, margin, mediaKey);
     return merged;
 }
 
-RenderedSpan renderSpan(const std::vector<std::vector<float>>& media,
-                        const PitchAnalysis& a,
-                        const core::VocalEdit& edit,
-                        const std::vector<float>& shift,
-                        const SpanPlan& plan)
+namespace
+{
+using Channels = std::vector<std::vector<float>>;
+
+float sampleAt(const std::vector<float>& x, std::int64_t i) noexcept
+{
+    return i >= 0 && i < static_cast<std::int64_t>(x.size()) ? x[static_cast<size_t>(i)] : 0.0f;
+}
+
+double meanSquare(const Channels& x, std::int64_t from, std::int64_t to) noexcept
+{
+    double sum = 0.0;
+    for (const auto& ch : x)
+        for (auto i = from; i < to; ++i)
+            sum += static_cast<double>(sampleAt(ch, i)) * sampleAt(ch, i);
+    return sum / static_cast<double>(std::max<std::int64_t>(1, to - from));
+}
+
+// The span's audio in recorded time: pitch and gain edits, nothing moved.
+RenderedSpan renderRecorded(const std::vector<std::vector<float>>& media,
+                            const PitchAnalysis& a,
+                            const core::VocalEdit& edit,
+                            const std::vector<float>& shift,
+                            std::int64_t from,
+                            std::int64_t to,
+                            bool pitch)
 {
     RenderedSpan out;
-    out.start = plan.start;
-    const auto length = std::max<std::int64_t>(0, plan.end - plan.start);
+    out.start = from;
+    const auto length = std::max<std::int64_t>(0, to - from);
     const size_t channels = std::max<size_t>(1, media.size());
     out.channels.assign(channels, std::vector<float>(static_cast<size_t>(length), 0.0f));
     if (media.empty())
@@ -426,20 +521,226 @@ RenderedSpan renderSpan(const std::vector<std::vector<float>>& media,
         const auto& src = media[ch];
         for (std::int64_t i = 0; i < length; ++i)
         {
-            const std::int64_t j = plan.start + i;
+            const std::int64_t j = from + i;
             out.channels[ch][static_cast<size_t>(i)] =
                 j >= 0 && j < static_cast<std::int64_t>(src.size()) ? src[static_cast<size_t>(j)] : 0.0f;
         }
     }
-    if (plan.pitch)
-        for (const auto& run : voicedRuns(a, plan.start, plan.end))
-            if (run.end > plan.start && run.start < plan.end)
-                psolaRun(media, a, shift, run, plan.start, out.channels);
-    const auto env = gainEnvelope(edit, a.sampleRate, plan.start, plan.end);
+    if (pitch)
+        for (const auto& run : voicedRuns(a, from, to))
+            if (run.end > from && run.start < to)
+                psolaRun(media, a, shift, run, from, out.channels);
+    const auto env = gainEnvelope(edit, a.sampleRate, from, to);
     for (auto& ch : out.channels)
         for (size_t i = 0; i < ch.size(); ++i)
             ch[i] *= env[i];
     return out;
+}
+
+// A voiced run (notes [first, last), joined) with a stretched note in it, over the moved
+// copy already in `out`. `edited` is the span in recorded time.
+void stretchRun(const Channels& media,
+                const RenderedSpan& edited,
+                const core::VocalEdit& edit,
+                size_t first,
+                size_t last,
+                double rate,
+                RenderedSpan& out)
+{
+    // The run on its own, so that the library meets normal speed on both sides of it and
+    // not the squeezed or stretched silences beyond.
+    core::VocalEdit run;
+    run.analysisVersion = edit.analysisVersion;
+    run.notes.assign(edit.notes.begin() + static_cast<std::ptrdiff_t>(first),
+                     edit.notes.begin() + static_cast<std::ptrdiff_t>(last));
+    if (media.empty())
+        return;
+    const core::VocalTiming timing(run, rate);
+    const auto playedAt = [&timing](std::int64_t recorded)
+    { return static_cast<std::int64_t>(std::llround(timing.played(static_cast<double>(recorded)))); };
+
+    const auto fade = std::max<std::int64_t>(2, static_cast<std::int64_t>(noteFadeSeconds * rate));
+    const auto from = std::max(playedAt(run.notes.front().start) - fade / 2, out.start);
+    const auto to = std::min(playedAt(run.notes.back().end) + fade / 2, out.start + out.length());
+    if (to <= from)
+        return;
+    const auto editedEnd = edited.start + edited.length();
+    auto stretched = stretchAlong(
+        static_cast<int>(out.channels.size()),
+        rate,
+        from,
+        to,
+        [&](int ch, std::int64_t at)
+        {
+            const auto c = static_cast<size_t>(ch);
+            return at >= edited.start && at < editedEnd ? sampleAt(edited.channels[c], at - edited.start)
+                                                        : sampleAt(media[c], at);
+        },
+        [&timing](double t) { return timing.recorded(t); });
+
+    // The library loses a little level as it stretches: each stretched note gets it back,
+    // eased in and out over its middle.
+    for (size_t i = 0; i < run.notes.size(); ++i)
+    {
+        if (run.notes[i].startShift == run.notes[i].endShift)
+            continue;
+        const auto middle = core::vocaltiming::middleOf(run, i, rate);
+        const auto start = std::max(playedAt(middle.start), from), end = std::min(playedAt(middle.end), to);
+        const double was =
+            meanSquare(edited.channels, middle.start - edited.start, middle.end - edited.start);
+        const double is = meanSquare(stretched, start - from, end - from);
+        if (end - start < 8 || was <= 1.0e-12 || is <= 1.0e-12)
+            continue;
+        const auto gain = static_cast<float>(std::clamp(std::sqrt(was / is), 0.5, 2.0));
+        const auto ease = static_cast<float>(std::min(0.05 * rate, static_cast<double>(end - start) / 4.0));
+        for (auto t = start; t < end; ++t)
+        {
+            const float w = smoothstep(static_cast<float>(std::min(t - start, end - t)) / ease);
+            for (auto& ch : stretched)
+                ch[static_cast<size_t>(t - from)] *= 1.0f + w * (gain - 1.0f);
+        }
+    }
+
+    for (size_t c = 0; c < out.channels.size(); ++c)
+        for (auto t = from; t < to; ++t)
+        {
+            const float mix =
+                std::min(1.0f, static_cast<float>(std::min(t - from, to - t)) / static_cast<float>(fade));
+            auto& o = out.channels[c][static_cast<size_t>(t - out.start)];
+            o += mix * (stretched[c][static_cast<size_t>(t - from)] - o);
+        }
+}
+
+RenderedSpan renderPhrase(const Channels& media,
+                          const PitchAnalysis& a,
+                          const core::VocalEdit& edit,
+                          const std::vector<float>& shift,
+                          const SpanPlan& plan)
+{
+    const auto edited = renderRecorded(media, a, edit, shift, plan.from, plan.to, plan.pitch);
+    const core::VocalTiming timing(edit, a.sampleRate);
+    RenderedSpan out;
+    out.start = plan.start;
+    out.channels.assign(edited.channels.size(),
+                        std::vector<float>(static_cast<size_t>(plan.end - plan.start), 0.0f));
+    for (std::int64_t t = plan.start; t < plan.end; ++t)
+    {
+        const auto at = static_cast<std::int64_t>(std::llround(timing.recorded(static_cast<double>(t))));
+        for (size_t c = 0; c < out.channels.size(); ++c)
+            out.channels[c][static_cast<size_t>(t - plan.start)] =
+                sampleAt(edited.channels[c], at - edited.start);
+    }
+    const auto& notes = edit.notes;
+    for (size_t i = 0; i < notes.size();)
+    {
+        size_t j = i + 1;
+        bool stretched = notes[i].startShift != notes[i].endShift;
+        for (; j < notes.size() && joins(notes[j - 1], notes[j]); ++j)
+            stretched = stretched || notes[j].startShift != notes[j].endShift;
+        if (stretched && notes[i].start >= plan.from && notes[j - 1].end <= plan.to)
+            stretchRun(media, edited, edit, i, j, a.sampleRate, out);
+        i = j;
+    }
+    return out;
+}
+
+// The inside of a silence made shorter by a cut in its middle, or longer by room tone laid
+// from pieces of itself. Both ends run on from the sound beside them.
+RenderedSpan renderSilence(const Channels& media,
+                           const PitchAnalysis& a,
+                           const core::VocalEdit& edit,
+                           const std::vector<float>& shift,
+                           const SpanPlan& plan)
+{
+    const auto edited = renderRecorded(media, a, edit, shift, plan.from, plan.to, false);
+    const auto had = edited.length(), has = plan.end - plan.start;
+    RenderedSpan out;
+    out.start = plan.start;
+    out.channels.assign(edited.channels.size(), std::vector<float>(static_cast<size_t>(has), 0.0f));
+    if (had <= 0)
+        return out;
+    if (has == had) // only moved
+    {
+        out.channels = edited.channels;
+        return out;
+    }
+    // Unrelated noise keeps its level when it is faded by power, not by amplitude.
+    const auto fade = std::min(static_cast<std::int64_t>(0.010 * a.sampleRate), std::min(had, has) / 2);
+    const auto turn = [](double s) { return 0.5 * pi * std::clamp(s, 0.0, 1.0); };
+    // The start of the recording plays up to `leave`, its end from `arrive`.
+    const auto shorter = std::min(had, has);
+    const auto leave = shorter / 2 + fade / 2, arrive = has - (shorter - shorter / 2) - fade / 2;
+    const bool grows = has > had;
+    std::vector<std::int64_t> grains;
+    const auto length = std::min(static_cast<std::int64_t>(0.040 * a.sampleRate), had) / 2 * 2;
+    const auto step = length / 2;
+    const auto bed = leave - fade; // where the room tone comes in
+    if (grows && step > 0)
+    {
+        // Seeded by the silence itself, so every render of it is the same.
+        auto state = hashBytes(&plan.from, sizeof plan.from, hashBytes(&plan.to, sizeof plan.to));
+        for (auto at = bed - step; at < has; at += step)
+        {
+            state = state * 6364136223846793005ull + 1442695040888963407ull;
+            grains.push_back(
+                static_cast<std::int64_t>((state >> 33) % static_cast<std::uint64_t>(had - length + 1)));
+        }
+    }
+    const auto soft = static_cast<double>(std::max<std::int64_t>(1, fade));
+    for (size_t c = 0; c < out.channels.size(); ++c)
+    {
+        const auto& x = edited.channels[c];
+        // After a small move the two sides of the splice are nearly the same sound, and
+        // add up to more than unrelated ones would.
+        double both = 0.0, one = 1.0e-20, other = 1.0e-20;
+        for (auto t = arrive; t < arrive + fade; ++t)
+        {
+            const double p = sampleAt(x, t), q = sampleAt(x, had - has + t);
+            both += p * q;
+            one += p * p;
+            other += q * q;
+        }
+        const double alike = std::max(0.0, both / std::sqrt(one * other));
+        for (std::int64_t t = 0; t < has; ++t)
+        {
+            double head = std::cos(turn(static_cast<double>(t - bed) / soft));
+            double tail = std::sin(turn(static_cast<double>(t - arrive) / soft));
+            const double tooLoud = std::sqrt(1.0 + 2.0 * alike * head * tail);
+            head /= tooLoud;
+            tail /= tooLoud;
+            double v = head * sampleAt(x, t) + tail * sampleAt(x, had - has + t);
+            if (!grains.empty() && t >= bed && t < arrive + fade)
+            {
+                const double level = std::sqrt(std::max(0.0, 1.0 - head * head - tail * tail));
+                const auto k = (t - bed) / step, within = (t - bed) % step;
+                const double s = turn((static_cast<double>(within) + 0.5) / static_cast<double>(step));
+                const auto at = [&](std::int64_t grain, std::int64_t offset)
+                { return sampleAt(x, grains[static_cast<size_t>(grain)] + offset); };
+                v += level * (std::cos(s) * at(k, step + within) + std::sin(s) * at(k + 1, within));
+            }
+            out.channels[c][static_cast<size_t>(t)] = static_cast<float>(v);
+        }
+    }
+    return out;
+}
+} // namespace
+
+RenderedSpan renderSpan(const std::vector<std::vector<float>>& media,
+                        const PitchAnalysis& analysis,
+                        const core::VocalEdit& edit,
+                        const std::vector<float>& shift,
+                        const SpanPlan& plan)
+{
+    switch (plan.part)
+    {
+        case SpanPlan::Part::phrase:
+            return renderPhrase(media, analysis, edit, shift, plan);
+        case SpanPlan::Part::silence:
+            return renderSilence(media, analysis, edit, shift, plan);
+        case SpanPlan::Part::recorded:
+            break;
+    }
+    return renderRecorded(media, analysis, edit, shift, plan.start, plan.end, plan.pitch);
 }
 
 } // namespace northlight::engine::pitch

@@ -80,6 +80,7 @@ add_executable(northlight_unit_tests
     engine/FxTrackTests.cpp
     engine/PitchTests.cpp
     engine/TimingEditTests.cpp
+    engine/TimingRenderTests.cpp
     engine/StretchTests.cpp
     engine/FreezeTests.cpp
     engine/VoiceTests.cpp

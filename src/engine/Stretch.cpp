@@ -118,6 +118,68 @@ void stretchAudio(const std::vector<const float*>& input,
         progress(outputLength);
 }
 
+std::vector<std::vector<float>>
+stretchAlong(int channels,
+             double sampleRate,
+             std::int64_t from,
+             std::int64_t to,
+             const std::function<float(int channel, std::int64_t position)>& read,
+             const std::function<double(double t)>& positionAt)
+{
+    NORTHLIGHT_ASSERT_NOT_REALTIME("stretchAlong");
+    std::vector<std::vector<float>> out(
+        static_cast<size_t>(channels),
+        std::vector<float>(static_cast<size_t>(std::max<std::int64_t>(0, to - from))));
+    signalsmith::stretch::SignalsmithStretch<float> stretch(0x5eed); // seeded, as stretchAudio
+    stretch.presetDefault(channels, static_cast<float>(sampleRate));
+    // How far into the input the library must have read to write output sample t.
+    const auto readTo = [&](std::int64_t t)
+    {
+        return static_cast<std::int64_t>(
+                   std::llround(positionAt(static_cast<double>(t + stretch.outputLatency())))) +
+               stretch.inputLatency();
+    };
+    std::vector<std::vector<float>> input(static_cast<size_t>(channels));
+    std::vector<float*> inputs(static_cast<size_t>(channels));
+    const auto take = [&](std::int64_t start, std::int64_t end)
+    {
+        const auto count = std::max<std::int64_t>(0, end - start);
+        for (int c = 0; c < channels; ++c)
+        {
+            auto& block = input[static_cast<size_t>(c)];
+            block.resize(static_cast<size_t>(count));
+            for (std::int64_t i = 0; i < count; ++i)
+                block[static_cast<size_t>(i)] = read(c, start + i);
+            inputs[static_cast<size_t>(c)] = block.data();
+        }
+        return static_cast<int>(count);
+    };
+    // Started early enough for the library to have settled by `from`.
+    std::int64_t t = from - static_cast<std::int64_t>(0.25 * sampleRate);
+    std::int64_t in = readTo(t);
+    stretch.outputSeek(inputs,
+                       take(static_cast<std::int64_t>(std::llround(positionAt(static_cast<double>(t)))), in));
+    constexpr std::int64_t step = 256;
+    std::vector<std::vector<float>> block(static_cast<size_t>(channels), std::vector<float>(step));
+    std::vector<float*> blocks;
+    for (auto& b : block)
+        blocks.push_back(b.data());
+    while (t < to)
+    {
+        const auto count = std::min(step, to - t);
+        const auto inEnd = std::max(in, readTo(t + count));
+        const int taken = take(in, inEnd);
+        stretch.process(inputs, taken, blocks, static_cast<int>(count));
+        for (int c = 0; c < channels; ++c)
+            for (auto j = std::max(t, from); j < t + count; ++j)
+                out[static_cast<size_t>(c)][static_cast<size_t>(j - from)] =
+                    block[static_cast<size_t>(c)][static_cast<size_t>(j - t)];
+        t += count;
+        in = inEnd;
+    }
+    return out;
+}
+
 // ----- the source ----------------------------------------------------------------------------
 
 StretchedSource::StretchedSource(int numChannels,

@@ -24,6 +24,11 @@
 // at the pitch marks and laid down at the new period, which keeps the formants. Only
 // spans the edit touches are rendered; everywhere else, and wherever the shift is
 // zero, the original samples play unchanged.
+//
+// Timing (docs/design/screens/timing-edits.md) is a second stage: the audio above is made
+// in recorded time and then laid out in played time. Notes that only moved, consonants
+// and breaths are copied; a voiced run with a stretched note in it goes through
+// Signalsmith Stretch whole; the silences between phrases are cut or filled.
 
 namespace northlight::engine::pitch
 {
@@ -36,9 +41,19 @@ std::vector<float> editedCents(const PitchAnalysis& analysis, const std::vector<
 // A stretch of the media the edit changes, rendered as a unit.
 struct SpanPlan
 {
-    std::int64_t start = 0, end = 0; // source samples
+    // What the span holds: a stretch of the media where it was recorded, or, in a retimed
+    // edit, notes with the sound that moves with them, or the inside of a silence.
+    enum class Part
+    {
+        recorded,
+        phrase,
+        silence,
+    };
+    std::int64_t start = 0, end = 0; // where it plays, source samples
     bool pitch = false;              // needs resynthesis (else only gain changes)
     std::uint64_t key = 0;           // identifies the render: same key, same samples
+    Part part = Part::recorded;
+    std::int64_t from = 0, to = 0; // where it was recorded (phrase and silence)
 };
 // The spans to render, merged so none overlap. `mediaKey` identifies the media
 // (a hash of its path and rate) so keys differ between files.

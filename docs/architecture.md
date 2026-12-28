@@ -363,8 +363,12 @@ with Signalsmith Stretch; playback starts on the part already rendered. Vocal pi
 editing analyses a clip in the background and re-renders edited phrases with an
 in-house PSOLA renderer. A vocal note can also hold how far its edges were moved in
 time: `core::VocalTiming` turns an edit into the map between recorded and played time, and
-`engine/pitch/VocalOps` moves and stretches notes within their limits. Nothing renders
-or offers timing edits yet ([timing-edits.md](design/screens/timing-edits.md)). The
+`engine/pitch/VocalOps` moves and stretches notes within their limits. `VocalRender` lays
+the pitch-edited sound out in played time: moved sound is copied, a voiced run with a
+stretched note goes through Signalsmith Stretch (`stretchAlong`), and silences are cut or
+filled. While timing renders, `VocalService` plays the clip's previous spans as a whole
+set, because old and new together could play a word twice. Nothing in the UI offers
+timing edits yet ([timing-edits.md](design/screens/timing-edits.md)). The
 stretch and the pitch edits compose in `MediaCache::sourceForClip`: the vocal hook
 runs first and returns a `PitchEditedSource` (the rendered phrases over the media),
 then a stretched or transposed clip goes through the stretch hook, which takes that
