@@ -361,11 +361,15 @@ machine's baseline:
 .\scripts\perf.ps1
 ```
 
-Two tools under `tests/hardware` need a real device or a long run and are only run by
-hand:
+Three tools under `tests/hardware` need a real device, a long run or a pair of ears, and
+are only run by hand:
 
 - `northlight_loopback_tool` lists devices and measures round-trip latency through
   a loopback cable (`--list`; `--type ASIO --device "<name>" --buffer 64 --out 0 --in 0`).
+- `northlight_retime_listen --out <folder> <vocal.wav>...` stretches held notes of real
+  vocals with two methods and writes a page to compare them blind, the first step of
+  [vocal timing edits](design/screens/timing-edits.md). `--self-test` checks it on a
+  synthetic voice.
 - `northlight_record_soak` pushes synthetic inputs through the real recording path
   faster than real time and verifies every file (`--inputs 16 --minutes 30 --speed 8`).
 

@@ -20,3 +20,14 @@ target_link_libraries(northlight_record_soak PRIVATE
     northlight_rt_checks
     northlight_engine
     northlight_plugins)
+
+# Listening check for vocal timing edits (docs/design/screens/timing-edits.md): renders
+# held notes stretched by the PSOLA prototype and by Signalsmith Stretch. JUCE-free;
+# run manually on real vocals.
+add_executable(northlight_retime_listen RetimeListenTool.cpp)
+target_link_libraries(northlight_retime_listen PRIVATE
+    northlight_options
+    northlight_rt
+    northlight_rt_checks
+    northlight_engine
+    signalsmith-stretch)

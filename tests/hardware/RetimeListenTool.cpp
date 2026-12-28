@@ -1,0 +1,849 @@
+// Listening check for vocal timing edits (docs/design/screens/timing-edits.md, "Build
+// order", step 1): stretches held notes of real vocals with a prototype of the PSOLA
+// retiming and with Signalsmith Stretch, and writes both as WAV files, a page to
+// compare them blind, and a table of measurements. A prototype: nothing in the app
+// uses it. Reads its inputs and never writes beside them.
+//
+//   northlight_retime_listen --out <folder> [--threads 4] <vocal.wav>...
+//   northlight_retime_listen --self-test
+
+#include "engine/WavFile.h"
+#include "engine/pitch/PitchAnalysis.h"
+
+#if defined(_MSC_VER)
+#pragma warning(push, 0)
+#endif
+#include <signalsmith-stretch/signalsmith-stretch.h>
+#if defined(_MSC_VER)
+#pragma warning(pop)
+#endif
+
+#include <algorithm>
+#include <array>
+#include <bit>
+#include <chrono>
+#include <cmath>
+#include <cstdint>
+#include <cstdio>
+#include <cstdlib>
+#include <filesystem>
+#include <fstream>
+#include <functional>
+#include <iterator>
+#include <random>
+#include <string>
+#include <vector>
+
+namespace
+{
+using namespace northlight;
+using engine::pitch::PitchAnalysis;
+using Samples = std::vector<float>;
+
+constexpr double pi = 3.14159265358979323846;
+constexpr std::array percents{50, 75, 100, 125, 150, 200, 300, 400};
+
+// ----- the timing map ------------------------------------------------------------------------
+
+// Recorded time to played time for one retimed note middle [from, to): before it
+// nothing moves, after it everything is `delta` later. Whole samples at both ends, so
+// what is only moved is copied exactly.
+struct TimingMap
+{
+    std::int64_t from = 0, to = 0, delta = 0;
+    double rate() const { return static_cast<double>(to - from + delta) / static_cast<double>(to - from); }
+    double played(double recorded) const
+    {
+        if (recorded <= static_cast<double>(from))
+            return recorded;
+        if (recorded >= static_cast<double>(to))
+            return recorded + static_cast<double>(delta);
+        return static_cast<double>(from) + (recorded - static_cast<double>(from)) * rate();
+    }
+    double recorded(double played) const
+    {
+        if (played <= static_cast<double>(from))
+            return played;
+        if (played >= static_cast<double>(to + delta))
+            return played - static_cast<double>(delta);
+        return static_cast<double>(from) + (played - static_cast<double>(from)) / rate();
+    }
+};
+
+float at(const Samples& x, std::int64_t i)
+{
+    return i >= 0 && i < static_cast<std::int64_t>(x.size()) ? x[static_cast<size_t>(i)] : 0.0f;
+}
+
+// Cubic read, as VocalRender.cpp's.
+float readAt(const Samples& x, double position)
+{
+    const auto i = static_cast<std::int64_t>(std::floor(position));
+    const auto t = static_cast<float>(position - static_cast<double>(i));
+    const float p0 = at(x, i - 1), p1 = at(x, i), p2 = at(x, i + 1), p3 = at(x, i + 2);
+    return p1 +
+           0.5f * t *
+               (p2 - p0 + t * (2.0f * p0 - 5.0f * p1 + 4.0f * p2 - p3 + t * (3.0f * (p1 - p2) + p3 - p0)));
+}
+
+struct Run
+{
+    std::int64_t start = 0, end = 0;
+};
+
+// The voiced run around a recorded sample.
+Run voicedRunAt(const PitchAnalysis& a, std::int64_t sample)
+{
+    const auto voiced = [&a](int f)
+    { return f >= 0 && f < a.frames() && a.cents[static_cast<size_t>(f)] > 0; };
+    int f = static_cast<int>(sample / a.hop), g = f;
+    while (voiced(f - 1))
+        --f;
+    while (voiced(g))
+        ++g;
+    return {static_cast<std::int64_t>(f) * a.hop,
+            std::min<std::int64_t>(a.length, static_cast<std::int64_t>(g) * a.hop)};
+}
+
+// What plays where nothing is stretched: the recording, moved. Inside the stretched
+// middle it is a placeholder the two methods replace.
+Samples movedCopy(const Samples& media, const TimingMap& map, std::int64_t from, std::int64_t to)
+{
+    Samples out(static_cast<size_t>(to - from));
+    for (std::int64_t t = from; t < to; ++t)
+        out[static_cast<size_t>(t - from)] =
+            at(media, static_cast<std::int64_t>(std::llround(map.recorded(static_cast<double>(t)))));
+    return out;
+}
+
+// ----- method 1: PSOLA -----------------------------------------------------------------------
+
+// VocalRender.cpp's psolaRun with the timing map: grains keep the recorded period, and
+// the grain for a played time comes from the mark nearest its recorded time. The whole
+// voiced run is rebuilt. `out` holds movedCopy() from played sample `outStart`.
+void psola(const Samples& media,
+           const PitchAnalysis& a,
+           const TimingMap& map,
+           Run run,
+           std::int64_t outStart,
+           Samples& out)
+{
+    const auto first = std::lower_bound(a.marks.begin(), a.marks.end(), run.start);
+    const auto last = std::lower_bound(a.marks.begin(), a.marks.end(), run.end);
+    const int count = static_cast<int>(last - first);
+    if (count < 2)
+        return;
+    const auto mark = [&](int k) { return static_cast<double>(*(first + k)); };
+    const double shortest = a.sampleRate / 1200.0, longest = a.sampleRate / 50.0;
+    Samples grains(out.size(), 0.0f), weight(out.size(), 0.0f);
+    double t = map.played(mark(0));
+    const double end = map.played(mark(count - 1)) + 0.5;
+    int k = 0;
+    while (t <= end)
+    {
+        const double recorded = map.recorded(t);
+        while (k + 1 < count && std::abs(mark(k + 1) - recorded) <= std::abs(mark(k) - recorded))
+            ++k;
+        const double left = std::clamp(k > 0 ? mark(k) - mark(k - 1) : mark(1) - mark(0), shortest, longest);
+        const double right =
+            std::clamp(k + 1 < count ? mark(k + 1) - mark(k) : mark(k) - mark(k - 1), shortest, longest);
+        const auto hi = static_cast<std::int64_t>(std::floor(t + right));
+        for (auto j = static_cast<std::int64_t>(std::ceil(t - left)); j <= hi; ++j)
+        {
+            const auto index = j - outStart;
+            if (index < 0 || index >= static_cast<std::int64_t>(out.size()))
+                continue;
+            const double u = static_cast<double>(j) - t;
+            const auto w = static_cast<float>(0.5 * (1.0 + std::cos(pi * u / (u < 0.0 ? left : right))));
+            grains[static_cast<size_t>(index)] += w * readAt(media, mark(k) + u);
+            weight[static_cast<size_t>(index)] += w;
+        }
+        t += std::max(8.0, 0.5 * (left + right));
+    }
+    // The run is all grains; past its first and last marks they thin out and the moved
+    // recording fills in.
+    const double firstMark = map.played(mark(0)), lastMark = map.played(mark(count - 1));
+    for (size_t i = 0; i < out.size(); ++i)
+    {
+        const double played = static_cast<double>(outStart) + static_cast<double>(i);
+        if (weight[i] <= 0.0f)
+            continue;
+        const float coverage =
+            played < firstMark || played > lastMark ? std::clamp(weight[i], 0.0f, 1.0f) : 1.0f;
+        out[i] = grains[i] + (1.0f - coverage) * out[i];
+    }
+}
+
+// ----- method 2: Signalsmith Stretch ---------------------------------------------------------
+
+// The voiced run through the library at a rate that follows the map, crossfaded into
+// the moved recording over 10 ms at the run's two ends (where it is unvoiced).
+void signalsmithStretch(const Samples& media,
+                        double sampleRate,
+                        const TimingMap& map,
+                        Run run,
+                        std::int64_t outStart,
+                        Samples& out)
+{
+    signalsmith::stretch::SignalsmithStretch<float> stretch(0x5eed);
+    stretch.presetDefault(1, static_cast<float>(sampleRate));
+    const auto fade = static_cast<std::int64_t>(0.010 * sampleRate);
+    const auto from = static_cast<std::int64_t>(map.played(static_cast<double>(run.start))) - fade / 2;
+    const auto to = static_cast<std::int64_t>(map.played(static_cast<double>(run.end))) + fade / 2;
+    // The input the library has been given when it writes played sample t.
+    const auto consumed = [&](std::int64_t t)
+    {
+        return static_cast<std::int64_t>(
+                   std::llround(map.recorded(static_cast<double>(t + stretch.outputLatency())))) +
+               stretch.inputLatency();
+    };
+    const auto take = [&media](std::int64_t start, std::int64_t end)
+    {
+        Samples block(static_cast<size_t>(std::max<std::int64_t>(0, end - start)));
+        for (size_t i = 0; i < block.size(); ++i)
+            block[i] = at(media, start + static_cast<std::int64_t>(i));
+        return block;
+    };
+    // Started well before the run, so the library has settled by the time it is heard.
+    const auto lead = static_cast<std::int64_t>(0.25 * sampleRate);
+    std::int64_t t = from - lead, in = consumed(t);
+    {
+        auto block = take(t, in);
+        float* channel[] = {block.data()};
+        stretch.outputSeek(channel, static_cast<int>(block.size()));
+    }
+    constexpr std::int64_t step = 256;
+    while (t < to)
+    {
+        const auto count = std::min(step, to - t);
+        const auto inEnd = consumed(t + count);
+        auto block = take(in, inEnd);
+        Samples result(static_cast<size_t>(count));
+        float* source[] = {block.data()};
+        float* dest[] = {result.data()};
+        stretch.process(source, static_cast<int>(block.size()), dest, static_cast<int>(count));
+        for (std::int64_t i = 0; i < count; ++i)
+        {
+            const auto j = t + i;
+            const auto index = j - outStart;
+            if (j < from || index < 0 || index >= static_cast<std::int64_t>(out.size()))
+                continue;
+            const float mix = std::clamp(
+                static_cast<float>(std::min(j - from, to - j)) / static_cast<float>(fade), 0.0f, 1.0f);
+            auto& o = out[static_cast<size_t>(index)];
+            o += mix * (result[static_cast<size_t>(i)] - o);
+        }
+        t += count;
+        in = inEnd;
+    }
+}
+
+// ----- measurements --------------------------------------------------------------------------
+
+// Above 4 kHz a sung vowel is mostly breath: a fourth-order high-pass.
+Samples highPass(const Samples& x, double sampleRate)
+{
+    Samples y = x;
+    for (const double q : {0.5411961, 1.3065630})
+    {
+        const double w = 2.0 * pi * 4000.0 / sampleRate, c = std::cos(w), alpha = std::sin(w) / (2.0 * q);
+        const double b0 = (1.0 + c) / 2.0 / (1.0 + alpha), b1 = -2.0 * b0;
+        const double a1 = -2.0 * c / (1.0 + alpha), a2 = (1.0 - alpha) / (1.0 + alpha);
+        double x1 = 0, x2 = 0, y1 = 0, y2 = 0;
+        for (auto& s : y)
+        {
+            const double v = b0 * s + b1 * x1 + b0 * x2 - a1 * y1 - a2 * y2;
+            x2 = x1;
+            x1 = s;
+            y2 = y1;
+            y1 = v;
+            s = static_cast<float>(v);
+        }
+    }
+    return y;
+}
+
+// How alike each pitch period of the high band is to the next (0 = fresh noise every
+// period, 1 = the same again). Repeated grains push it up: that is the buzz.
+// `centsAt` gives the pitch at a sample of x.
+double periodLikeness(const Samples& high,
+                      double sampleRate,
+                      std::int64_t from,
+                      std::int64_t to,
+                      const std::function<double(std::int64_t)>& centsAt)
+{
+    const auto window = static_cast<std::int64_t>(0.02 * sampleRate);
+    double sum = 0.0;
+    int count = 0;
+    for (auto s = from; s + 2 * window < to; s += window / 2)
+    {
+        const double cents = centsAt(s + window / 2);
+        if (cents <= 0.0)
+            continue;
+        const auto period =
+            static_cast<std::int64_t>(std::llround(sampleRate / engine::pitch::centsToHz(cents)));
+        double best = 0.0;
+        for (auto lag = period - 4; lag <= period + 4; ++lag)
+        {
+            double xy = 0, xx = 0, yy = 0;
+            for (std::int64_t i = s; i < s + window; ++i)
+            {
+                const double x = at(high, i), y = at(high, i + lag);
+                xy += x * y;
+                xx += x * x;
+                yy += y * y;
+            }
+            best = std::max(best, xy / std::sqrt(xx * yy + 1e-20));
+        }
+        sum += best;
+        ++count;
+    }
+    return count > 0 ? sum / count : 0.0;
+}
+
+struct Measured
+{
+    double pitchError = 0.0; // median, cents
+    double likeness = 0.0;
+    double levelDb = 0.0; // the stretched middle against the recorded one
+};
+
+double rms(const Samples& x, std::int64_t from, std::int64_t to)
+{
+    double sum = 0.0;
+    for (auto i = from; i < to; ++i)
+        sum += static_cast<double>(at(x, i)) * at(x, i);
+    return std::sqrt(sum / static_cast<double>(std::max<std::int64_t>(1, to - from)) + 1e-20);
+}
+
+Measured measure(const Samples& media,
+                 const PitchAnalysis& a,
+                 const TimingMap& map,
+                 std::int64_t outStart,
+                 const Samples& out,
+                 int threads)
+{
+    Measured m;
+    engine::pitch::AnalysisOptions options;
+    options.threads = threads;
+    const auto b = engine::pitch::analyse({out}, a.sampleRate, {}, options);
+    const auto from = map.from - outStart, to = map.to + map.delta - outStart;
+    std::vector<double> errors;
+    for (auto s = from; s < to; s += b.hop)
+    {
+        const double heard = b.centsAt(s);
+        const double sung = a.centsAt(
+            static_cast<std::int64_t>(std::llround(map.recorded(static_cast<double>(s + outStart)))));
+        if (heard > 0.0 && sung > 0.0)
+            errors.push_back(std::abs(heard - sung));
+    }
+    if (!errors.empty())
+    {
+        std::nth_element(
+            errors.begin(), errors.begin() + static_cast<std::ptrdiff_t>(errors.size() / 2), errors.end());
+        m.pitchError = errors[errors.size() / 2];
+    }
+    m.likeness = periodLikeness(highPass(out, a.sampleRate),
+                                a.sampleRate,
+                                from,
+                                to,
+                                [&](std::int64_t s)
+                                {
+                                    return a.centsAt(static_cast<std::int64_t>(
+                                        std::llround(map.recorded(static_cast<double>(s + outStart)))));
+                                });
+    m.levelDb = 20.0 * std::log10(rms(out, from, to) / rms(media, map.from, map.to));
+    return m;
+}
+
+// ----- choosing notes ------------------------------------------------------------------------
+
+struct Candidate
+{
+    size_t file = 0;
+    core::VocalNote note;
+    Run middle;            // what stretches: the note without its protected ends
+    double breath = 0.0;   // high band against the whole, dB
+    double jitter = 0.0;   // median change from one period to the next, %
+    double likeness = 0.0; // as recorded
+    double vibrato = 0.0;  // spread of the pitch around its slow movement, cents
+    double seconds = 0.0;
+    std::string kind;
+};
+
+struct Input
+{
+    std::string path, name;
+    Samples media, high;
+    PitchAnalysis analysis;
+};
+
+// The part of a note that stretches: 60 ms at its start and 40 ms at its end keep
+// their speed where the note meets unvoiced sound (at most a third of the note each).
+Run middleOf(const PitchAnalysis& a, const core::VocalNote& n)
+{
+    const auto run = voicedRunAt(a, n.start + n.length() / 2);
+    const auto head = std::min(static_cast<std::int64_t>(0.06 * a.sampleRate), n.length() / 3);
+    const auto tail = std::min(static_cast<std::int64_t>(0.04 * a.sampleRate), n.length() / 3);
+    return {n.start <= run.start ? n.start + head : n.start, n.end >= run.end ? n.end - tail : n.end};
+}
+
+std::vector<Candidate> candidatesIn(const Input& input, size_t file)
+{
+    std::vector<Candidate> out;
+    const auto& a = input.analysis;
+    double loudest = -120.0;
+    for (const float level : a.levelDb)
+        loudest = std::max(loudest, static_cast<double>(level));
+    for (const auto& n : a.notes)
+    {
+        Candidate c;
+        c.file = file;
+        c.note = n;
+        c.middle = middleOf(a, n);
+        c.seconds = static_cast<double>(n.length()) / a.sampleRate;
+        const double level = 20.0 * std::log10(rms(input.media, c.middle.start, c.middle.end));
+        // Long enough to hear, loud enough to be singing, with context on both sides.
+        if (c.seconds < 0.3 || level < loudest - 25.0 || n.start < a.sampleRate * 0.5 ||
+            n.end > a.length - a.sampleRate * 0.5)
+            continue;
+        std::vector<double> changes, cents;
+        const auto from = std::lower_bound(a.marks.begin(), a.marks.end(), c.middle.start);
+        const auto to = std::lower_bound(a.marks.begin(), a.marks.end(), c.middle.end);
+        for (auto it = from; to - it > 2; ++it)
+        {
+            const double p = static_cast<double>(it[1] - it[0]), q = static_cast<double>(it[2] - it[1]);
+            changes.push_back(100.0 * std::abs(q - p) / p);
+        }
+        if (changes.size() < 20)
+            continue;
+        std::nth_element(changes.begin(),
+                         changes.begin() + static_cast<std::ptrdiff_t>(changes.size() / 2),
+                         changes.end());
+        c.jitter = changes[changes.size() / 2];
+        c.breath = 20.0 * std::log10(rms(input.high, c.middle.start, c.middle.end)) - level;
+        c.likeness = periodLikeness(input.high,
+                                    a.sampleRate,
+                                    c.middle.start,
+                                    c.middle.end,
+                                    [&a](std::int64_t s) { return a.centsAt(s); });
+        for (auto s = c.middle.start; s < c.middle.end; s += a.hop)
+            cents.push_back(a.centsAt(s));
+        double spread = 0.0;
+        constexpr std::ptrdiff_t half = 20; // 100 ms either side: about a vibrato cycle
+        const auto count = static_cast<std::ptrdiff_t>(cents.size());
+        for (std::ptrdiff_t i = 0; i < count; ++i)
+        {
+            const auto lo = std::max<std::ptrdiff_t>(0, i - half), hi = std::min(count, i + half + 1);
+            double mean = 0.0;
+            for (auto j = lo; j < hi; ++j)
+                mean += cents[static_cast<size_t>(j)] / static_cast<double>(hi - lo);
+            spread += std::pow(cents[static_cast<size_t>(i)] - mean, 2.0) / static_cast<double>(count);
+        }
+        c.vibrato = std::sqrt(spread);
+        out.push_back(c);
+    }
+    return out;
+}
+
+// Two notes of each kind, no note twice, the two from different files where possible.
+std::vector<Candidate> choose(std::vector<Candidate> all)
+{
+    struct Kind
+    {
+        const char* name;
+        std::function<double(const Candidate&)> score;
+        double longest;
+    };
+    const Kind kinds[] = {
+        {"clean", [](const Candidate& c) { return c.likeness - 0.05 * c.jitter; }, 1.5},
+        {"breathy", [](const Candidate& c) { return c.breath / 20.0 - c.likeness; }, 1.5},
+        {"rough", [](const Candidate& c) { return c.jitter; }, 1.5},
+        {"vibrato", [](const Candidate& c) { return c.vibrato < 80.0 ? c.vibrato : 0.0; }, 2.0},
+        {"held", [](const Candidate& c) { return c.seconds; }, 4.0},
+    };
+    std::vector<Candidate> chosen;
+    for (const auto& kind : kinds)
+    {
+        std::stable_sort(all.begin(),
+                         all.end(),
+                         [&kind](const auto& x, const auto& y) { return kind.score(x) > kind.score(y); });
+        size_t previousFile = static_cast<size_t>(-1);
+        int taken = 0;
+        for (const bool anyFile : {false, true})
+            for (auto it = all.begin(); it != all.end() && taken < 2;)
+            {
+                if (it->seconds > kind.longest || (!anyFile && it->file == previousFile))
+                {
+                    ++it;
+                    continue;
+                }
+                it->kind = kind.name;
+                previousFile = it->file;
+                chosen.push_back(*it);
+                it = all.erase(it);
+                ++taken;
+            }
+    }
+    return chosen;
+}
+
+// ----- rendering -----------------------------------------------------------------------------
+
+struct Rendered
+{
+    TimingMap map;
+    std::int64_t outStart = 0;
+    Samples psola, stretch;
+    double psolaMs = 0.0, stretchMs = 0.0;
+};
+
+Rendered renderBoth(
+    const Samples& media, const PitchAnalysis& a, Run middle, int percent, std::int64_t from, std::int64_t to)
+{
+    Rendered r;
+    const auto length = middle.end - middle.start;
+    r.map = {middle.start, middle.end, length * percent / 100 - length};
+    r.outStart = from;
+    const auto run = voicedRunAt(a, (middle.start + middle.end) / 2);
+    r.psola = r.stretch = movedCopy(media, r.map, from, to + r.map.delta);
+    using Clock = std::chrono::steady_clock;
+    const auto t0 = Clock::now();
+    psola(media, a, r.map, run, from, r.psola);
+    const auto t1 = Clock::now();
+    signalsmithStretch(media, a.sampleRate, r.map, run, from, r.stretch);
+    const auto t2 = Clock::now();
+    r.psolaMs = std::chrono::duration<double, std::milli>(t1 - t0).count();
+    r.stretchMs = std::chrono::duration<double, std::milli>(t2 - t1).count();
+    return r;
+}
+
+// A WAV file mixed to mono, whatever chunks stand before its audio (engine::readWavSamples
+// reads only the plain header our recorder writes). PCM 16 and 24 bit and float 32.
+bool readMono(const std::string& path, Samples& out, double& sampleRate)
+{
+    std::ifstream in(path, std::ios::binary);
+    const std::string bytes((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    const auto get = [&bytes](size_t offset, int count)
+    {
+        std::uint32_t v = 0;
+        for (int i = 0; i < count; ++i)
+            v |=
+                static_cast<std::uint32_t>(static_cast<unsigned char>(bytes[offset + static_cast<size_t>(i)]))
+                << (8 * i);
+        return v;
+    };
+    if (bytes.size() < 12 || bytes.compare(0, 4, "RIFF") != 0 || bytes.compare(8, 4, "WAVE") != 0)
+        return false;
+    std::uint32_t channels = 0, bits = 0;
+    for (size_t chunk = 12; chunk + 8 <= bytes.size();)
+    {
+        const auto body = chunk + 8;
+        const size_t size = std::min<size_t>(get(chunk + 4, 4), bytes.size() - body);
+        if (bytes.compare(chunk, 4, "fmt ") == 0 && size >= 16)
+        {
+            channels = get(body + 2, 2);
+            sampleRate = get(body + 4, 4);
+            bits = get(body + 14, 2);
+        }
+        else if (bytes.compare(chunk, 4, "data") == 0)
+        {
+            if (channels == 0 || (bits != 16 && bits != 24 && bits != 32))
+                return false;
+            const size_t width = bits / 8, frames = size / (width * channels);
+            out.assign(frames, 0.0f);
+            for (size_t i = 0; i < frames * channels; ++i)
+            {
+                const auto raw = get(body + i * width, static_cast<int>(width));
+                const float v =
+                    bits == 32
+                        ? std::bit_cast<float>(raw)
+                        : static_cast<float>(static_cast<std::int32_t>(raw << (32 - bits))) / 2147483648.0f;
+                out[i / channels] += v / static_cast<float>(channels);
+            }
+            return true;
+        }
+        chunk = body + size + (size & 1);
+    }
+    return false;
+}
+
+bool writeWav(const std::filesystem::path& path, const Samples& x, double sampleRate)
+{
+    engine::WavWriter writer;
+    const float* channel[] = {x.data()};
+    return writer.open(path.string(), 1, sampleRate, 24) &&
+           writer.write(channel, static_cast<int>(x.size())) && writer.close();
+}
+
+std::string escaped(const std::string& s)
+{
+    std::string out;
+    for (const char c : s)
+    {
+        if (c == '\\' || c == '"')
+            out += '\\';
+        if (c == '<')
+            out += "\\u003c";
+        else
+            out += c;
+    }
+    return out;
+}
+
+const char* const pageHead = R"html(<!doctype html>
+<html lang="en"><meta charset="utf-8"><title>Retiming listening check</title>
+<style>
+body{font:15px/1.5 system-ui,sans-serif;max-width:960px;margin:32px auto;padding:0 16px;background:#171a18;color:#e8e5da}
+h2{margin:36px 0 4px}p{color:#b9bdb4;margin:4px 0 12px}table{border-collapse:collapse;width:100%}
+td,th{padding:6px 8px;border-top:1px solid #343a36;text-align:left}audio{height:32px;width:240px;vertical-align:middle}
+button{font:inherit;padding:3px 9px;margin-right:4px;background:#262b28;color:inherit;border:1px solid #4a524d;border-radius:4px;cursor:pointer}
+button[aria-pressed=true]{background:#93abc2;color:#171a18}pre{background:#101211;padding:12px;white-space:pre-wrap}
+</style>
+<h1>Retiming listening check</h1>
+<p>Each row stretches the middle of one held note. A and B are the two methods, shuffled on every row.
+Rate each clip against the recording: does the held note still sound like the singer?</p>
+<p><button id="reveal" aria-pressed="false">Show which is which</button><button id="copy">Copy my ratings</button></p>
+<div id="list"></div><h2>Ratings so far</h2><pre id="summary"></pre>
+<script>
+const examples = [
+)html";
+
+const char* const pageTail = R"html(];
+const marks = ["Good", "Audible", "Bad"], names = {psola: "PSOLA", stretch: "Signalsmith"};
+const store = "retime-ratings", ratings = JSON.parse(localStorage.getItem(store) || "{}");
+let shown = false;
+const el = (tag, text, parent) => { const e = document.createElement(tag); if (text) e.textContent = text; parent.append(e); return e; };
+const player = (src, parent) => { const a = el("audio", "", parent); a.controls = true; a.preload = "none"; a.src = src; };
+const odd = s => { let h = 7; for (const c of s) h = (h * 31 + c.charCodeAt(0)) >>> 0; return (h ^ (h >>> 7)) & 1; };
+function summary() {
+  const lines = [];
+  for (const m of ["psola", "stretch"]) for (const p of [50, 75, 100, 125, 150, 200, 300, 400]) {
+    const n = marks.map(r => examples.filter(x => ratings[`${x.id}_${p}_${m}`] === r).length);
+    if (n.some(Boolean)) lines.push(`${names[m].padEnd(12)} ${String(p).padStart(3)}%  good ${n[0]}  audible ${n[1]}  bad ${n[2]}`);
+  }
+  document.getElementById("summary").textContent = shown ? lines.join("\n") || "Nothing rated yet." : `${Object.keys(ratings).length} clips rated. Show which is which to see the totals.`;
+  return lines.join("\n");
+}
+for (const x of examples) {
+  const box = document.getElementById("list");
+  el("h2", x.title, box); el("p", x.about, box);
+  const line = el("p", "Recording ", box); player(`${x.id}_recorded.wav`, line);
+  const table = el("table", "", box), head = el("tr", "", table);
+  for (const h of ["Length", "A", "B"]) el("th", h, head);
+  for (const p of x.percents) {
+    const row = el("tr", "", table); el("td", p + "%", row);
+    const order = odd(x.id + p) ? ["psola", "stretch"] : ["stretch", "psola"];
+    for (const m of order) {
+      const cell = el("td", "", row), id = `${x.id}_${p}_${m}`;
+      player(id + ".wav", cell);
+      const tag = el("div", "", cell); tag.className = "tag"; tag.dataset.name = names[m];
+      const bar = el("div", "", cell);
+      for (const r of marks) {
+        const b = el("button", r, bar); b.setAttribute("aria-pressed", ratings[id] === r);
+        b.onclick = () => { ratings[id] = r; localStorage.setItem(store, JSON.stringify(ratings));
+          for (const o of bar.children) o.setAttribute("aria-pressed", o === b); summary(); };
+      }
+    }
+  }
+}
+document.getElementById("reveal").onclick = e => { shown = !shown; e.target.setAttribute("aria-pressed", shown);
+  for (const t of document.querySelectorAll(".tag")) t.textContent = shown ? t.dataset.name : ""; summary(); };
+document.getElementById("copy").onclick = () => navigator.clipboard.writeText(summary());
+document.addEventListener("play", e => { for (const a of document.querySelectorAll("audio")) if (a !== e.target) a.pause(); }, true);
+summary();
+</script></html>
+)html";
+
+// ----- the self-test -------------------------------------------------------------------------
+
+// A synthetic held note with vibrato, breath over it and a pause on both sides.
+int selfTest()
+{
+    constexpr double rate = 48000.0;
+    Samples voice(static_cast<size_t>(rate * 2.2), 0.0f);
+    std::mt19937 random(7);
+    std::normal_distribution<double> gauss(0.0, 1.0);
+    double phase = 0.0, gate = 0.0;
+    for (size_t i = 0; i < voice.size(); ++i)
+    {
+        const double t = static_cast<double>(i) / rate;
+        const double hz = 200.0 * std::exp2(30.0 * std::sin(2.0 * pi * 5.5 * t) / 1200.0);
+        phase = std::fmod(phase + 2.0 * pi * hz / rate, 2.0 * pi);
+        gate += ((t > 0.7 && t < 1.5 ? 1.0 : 0.0) - gate) * 0.004;
+        double s = 0.0;
+        for (int k = 1; k <= 25; ++k)
+            s += (0.3 + std::exp(-std::pow((k * hz - 700.0) / 130.0, 2.0))) / k * std::sin(k * phase);
+        voice[i] = static_cast<float>(gate * (0.25 * s + 0.004 * gauss(random)));
+    }
+    const auto a = engine::pitch::analyse({voice}, rate);
+    if (a.notes.size() != 1)
+    {
+        std::printf("FAIL: expected one note, found %zu\n", a.notes.size());
+        return 1;
+    }
+    bool ok = true;
+    const auto expect = [&ok](bool condition, const char* what, int percent, double value)
+    {
+        if (!condition)
+        {
+            std::printf("FAIL at %d%%: %s (%g)\n", percent, what, value);
+            ok = false;
+        }
+    };
+    const auto middle = middleOf(a, a.notes[0]);
+    const auto run = voicedRunAt(a, (middle.start + middle.end) / 2);
+    for (const int percent : percents)
+    {
+        const auto r = renderBoth(voice, a, middle, percent, 0, a.length);
+        const auto margin = static_cast<std::int64_t>(0.03 * rate);
+        for (const auto* out : {&r.psola, &r.stretch})
+        {
+            const auto m = measure(voice, a, r.map, 0, *out, 0);
+            std::printf("%3d%% %-11s pitch error %.2f ct, likeness %.3f, level %+.2f dB\n",
+                        percent,
+                        out == &r.psola ? "PSOLA" : "Signalsmith",
+                        m.pitchError,
+                        m.likeness,
+                        m.levelDb);
+            expect(m.pitchError < 6.0, "pitch error in cents", percent, m.pitchError);
+            // The library smears a vibrato as it stretches it and loses some level;
+            // PSOLA has no reason to.
+            expect(std::abs(m.levelDb) < (out == &r.psola ? 0.5 : 2.5),
+                   "level change in dB",
+                   percent,
+                   m.levelDb);
+            // Everything clear of the voiced run is the recording, sample for sample.
+            std::int64_t wrong = 0;
+            for (std::int64_t i = 0; i < run.start - margin; ++i)
+                wrong += at(*out, i) != at(voice, i);
+            for (std::int64_t i = run.end + margin; i < a.length; ++i)
+                wrong += at(*out, i + r.map.delta) != at(voice, i);
+            expect(wrong == 0, "samples changed outside the run", percent, static_cast<double>(wrong));
+        }
+    }
+    std::printf(ok ? "self-test passed\n" : "self-test FAILED\n");
+    return ok ? 0 : 1;
+}
+} // namespace
+
+int main(int argc, char** argv)
+{
+    std::filesystem::path folder;
+    std::vector<std::string> paths;
+    int threads = 0;
+    for (int i = 1; i < argc; ++i)
+    {
+        const std::string arg = argv[i];
+        if (arg == "--self-test")
+            return selfTest();
+        if (arg == "--out" && i + 1 < argc)
+            folder = argv[++i];
+        else if (arg == "--threads" && i + 1 < argc)
+            threads = std::atoi(argv[++i]);
+        else
+            paths.push_back(arg);
+    }
+    if (folder.empty() || paths.empty())
+    {
+        std::printf("northlight_retime_listen --out <folder> [--threads <n>] <vocal.wav>...\n"
+                    "northlight_retime_listen --self-test\n");
+        return 2;
+    }
+
+    std::vector<Input> inputs;
+    std::vector<Candidate> candidates;
+    for (const auto& path : paths)
+    {
+        Input input;
+        input.path = path;
+        input.name = std::filesystem::path(path).stem().string();
+        double sampleRate = 0.0;
+        if (!readMono(path, input.media, sampleRate))
+        {
+            std::printf("could not read %s\n", path.c_str());
+            return 1;
+        }
+        engine::pitch::AnalysisOptions options;
+        options.threads = threads;
+        input.analysis = engine::pitch::analyse({input.media}, sampleRate, {}, options);
+        input.high = highPass(input.media, sampleRate);
+        const auto found = candidatesIn(input, inputs.size());
+        std::printf(
+            "%s: %zu notes, %zu usable\n", input.name.c_str(), input.analysis.notes.size(), found.size());
+        std::fflush(stdout);
+        candidates.insert(candidates.end(), found.begin(), found.end());
+        inputs.push_back(std::move(input));
+    }
+    const auto chosen = choose(std::move(candidates));
+    if (chosen.empty())
+    {
+        std::printf("no held notes found\n");
+        return 1;
+    }
+
+    std::error_code ec;
+    std::filesystem::create_directories(folder, ec);
+    std::ofstream page(folder / "index.html", std::ios::binary), table(folder / "measurements.csv");
+    page << pageHead;
+    table
+        << "example,file,at_seconds,note_seconds,percent,method,pitch_error_cents,likeness_recorded,likeness,"
+           "level_db,render_ms\n";
+    for (size_t e = 0; e < chosen.size(); ++e)
+    {
+        const auto& c = chosen[e];
+        const auto& input = inputs[c.file];
+        const auto& a = input.analysis;
+        char id[64], about[512];
+        std::snprintf(id, sizeof id, "%02zu-%s", e + 1, c.kind.c_str());
+        const double seconds = static_cast<double>(c.note.start) / a.sampleRate;
+        std::snprintf(about,
+                      sizeof about,
+                      "%s at %.1f s. A %.2f s note at %.0f Hz; the middle %.2f s stretches.",
+                      input.name.c_str(),
+                      seconds,
+                      c.seconds,
+                      engine::pitch::centsToHz(c.note.centre),
+                      static_cast<double>(c.middle.end - c.middle.start) / a.sampleRate);
+        std::printf("%s: %s breath %.1f dB, jitter %.2f%%, likeness %.2f, vibrato %.0f ct\n",
+                    id,
+                    about,
+                    c.breath,
+                    c.jitter,
+                    c.likeness,
+                    c.vibrato);
+        const auto from =
+            std::max<std::int64_t>(0, c.note.start - static_cast<std::int64_t>(1.2 * a.sampleRate));
+        const auto to = std::min(a.length, c.note.end + static_cast<std::int64_t>(1.2 * a.sampleRate));
+        bool written = writeWav(folder / (std::string(id) + "_recorded.wav"),
+                                movedCopy(input.media, TimingMap{from, from + 1, 0}, from, to),
+                                a.sampleRate);
+        page << "{id:\"" << id << "\",title:\"" << id << "\",about:\"" << escaped(about) << "\",percents:[";
+        for (const int percent : percents)
+        {
+            const auto r = renderBoth(input.media, a, c.middle, percent, from, to);
+            const std::string base = std::string(id) + "_" + std::to_string(percent);
+            written = written && writeWav(folder / (base + "_psola.wav"), r.psola, a.sampleRate) &&
+                      writeWav(folder / (base + "_stretch.wav"), r.stretch, a.sampleRate);
+            for (const auto* out : {&r.psola, &r.stretch})
+            {
+                const bool isPsola = out == &r.psola;
+                const auto m = measure(input.media, a, r.map, r.outStart, *out, threads);
+                table << id << ",\"" << input.name << "\"," << seconds << ',' << c.seconds << ',' << percent
+                      << ',' << (isPsola ? "psola" : "stretch") << ',' << m.pitchError << ',' << c.likeness
+                      << ',' << m.likeness << ',' << m.levelDb << ',' << (isPsola ? r.psolaMs : r.stretchMs)
+                      << '\n';
+            }
+            page << percent << ',';
+        }
+        page << "]},\n";
+        if (!written)
+        {
+            std::printf("could not write to %s\n", folder.string().c_str());
+            return 1;
+        }
+    }
+    page << pageTail;
+    std::printf("wrote %s\n", (folder / "index.html").string().c_str());
+    return 0;
+}

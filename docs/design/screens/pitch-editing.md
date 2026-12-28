@@ -77,7 +77,7 @@ nothing clicks.
 opening the editor never changes the sound. A test enforces it.
 
 No dependency is added. Signalsmith Stretch (MIT) is the fallback if large formant
-shifts or timing edits need it.
+shifts need it, and is what [timing edits](timing-edits.md) are to use.
 
 ## Editing model
 
@@ -199,5 +199,6 @@ Layout, tokens and states for this panel are not yet specified.
   envelope kept (LPC distance); no step larger than a click threshold at edges;
   phrase swaps pass the real-time allocation hook.
 
-Deferred: a formant control, timing edits (on the clip time-stretch), larger
-formant shifts, exporting the melody as MIDI, harmony generation.
+Deferred: a formant control, timing edits (proposed in
+[timing-edits.md](timing-edits.md)), larger formant shifts, exporting the melody as
+MIDI, harmony generation.

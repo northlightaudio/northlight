@@ -30,6 +30,7 @@ application, or change the spec on purpose.
 | [screens/plugins.md](screens/plugins.md) | Insert chains, the plugin window, the generic editor, the browser and scanning |
 | [screens/piano-roll.md](screens/piano-roll.md) | The piano roll and MIDI clips |
 | [screens/pitch-editing.md](screens/pitch-editing.md) | The audio editor and vocal pitch editing |
+| [screens/timing-edits.md](screens/timing-edits.md) | Moving and stretching the notes of a vocal in time (proposed, not built) |
 | [screens/setup.md](screens/setup.md) | Audio Setup, Preferences, first run, the splash screen |
 
 ## How a screen spec reads

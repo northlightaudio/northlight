@@ -63,7 +63,7 @@ northlight_plugin_scan   Inspects one plugin file per process for the scanner.
 | `northlight_ui` | static | Views and components |
 | `northlight` | GUI app | The application |
 | `northlight_unit_tests`, `northlight_juce_tests` | console | Catch2 suites without and with JUCE |
-| `northlight_loopback_tool`, `northlight_record_soak` | console | Hardware and soak tools, built but never run by CTest |
+| `northlight_loopback_tool`, `northlight_record_soak`, `northlight_retime_listen` | console | Hardware, soak and listening tools, built but never run by CTest |
 
 ## Threads
 
