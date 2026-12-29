@@ -302,7 +302,10 @@ std::string ProjectSession::normaliseClip(core::Id trackId, core::Id clipId, flo
     if (clip == nullptr)
         return "no such clip";
     std::string error;
-    const auto source = loader_.load(clip->mediaPath, project_.sampleRate, error);
+    // The whole file (a streamed one reads as silence outside playback), with the clip's
+    // vocal edits: the level it plays at.
+    const auto source = vocal_.finishedSourceFor(
+        *clip, project_.sampleRate, stretchLoader_.load(clip->mediaPath, project_.sampleRate, error));
     if (source == nullptr)
         return error.empty() ? "could not read " + clip->mediaPath : error;
     float peak = 0.0f;
@@ -344,7 +347,11 @@ bool ProjectSession::convertClipToMidi(core::Id trackId, core::Id clipId, core::
         {
             std::string error;
             std::vector<core::MidiNote> notes;
-            if (const auto source = loader_.load(clip.mediaPath, rate, error); source != nullptr)
+            // The whole file, with the clip's vocal edits, rendered here as a bounce does.
+            engine::VocalService vocal(stretchLoader_, true);
+            if (const auto source =
+                    vocal.finishedSourceFor(clip, rate, stretchLoader_.load(clip.mediaPath, rate, error));
+                source != nullptr)
             {
                 // The part the clip plays, its two sides at most, scaled to peak at
                 // -6 dBFS: a take recorded quietly is heard as a loud one would be.
@@ -464,7 +471,8 @@ engine::TempoGuess ProjectSession::guessClipTempo(core::Id trackId, core::Id cli
     if (clip == nullptr)
         return {};
     std::string error;
-    const auto source = stretchLoader_.load(clip->mediaPath, project_.sampleRate, error);
+    const auto source = vocal_.finishedSourceFor(
+        *clip, project_.sampleRate, stretchLoader_.load(clip->mediaPath, project_.sampleRate, error));
     if (source == nullptr)
         return {};
     // The part the clip plays (at most a minute of it is enough to hear the beat).

@@ -96,6 +96,12 @@ public:
     std::shared_ptr<const AudioSource>
     sourceFor(const core::AudioClip& clip, double sampleRate, std::shared_ptr<const AudioSource> base);
 
+    // The same with everything rendered, for reading the clip's sound whole (its peak, its
+    // melody) and not for playing it. Waits for the worker, so not for every frame.
+    std::shared_ptr<const AudioSource> finishedSourceFor(const core::AudioClip& clip,
+                                                         double sampleRate,
+                                                         std::shared_ptr<const AudioSource> base);
+
     // Whether analyses or renders are queued or running.
     bool isBusy() const;
     // Blocks until nothing is queued or running (tests).

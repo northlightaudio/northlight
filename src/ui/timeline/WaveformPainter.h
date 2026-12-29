@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/Model.h"
+#include "core/VocalTiming.h"
 #include "ui/PaintStats.h"
 
 #include <juce_graphics/juce_graphics.h>
@@ -30,6 +31,17 @@ inline float clipLevelAt(const core::AudioClip& clip, core::SamplePosition offse
         level *= core::fadeShape(static_cast<float>(clip.length - offset) / static_cast<float>(clip.fadeOut),
                                  core::fadeShapeK(clip.fadeOutCurve));
     return level;
+}
+
+// The part of the media that sounds in a stretch of a clip's source: the same samples,
+// or the ones a vocal's timing edits play there (screens/timing-edits.md). At least one
+// sample, so that every column draws something.
+inline core::VocalRange
+mediaUnder(core::VocalTimingReader& timing, core::SamplePosition from, core::SamplePosition to) noexcept
+{
+    const auto start = std::llround(timing.recorded(static_cast<double>(from)));
+    const auto end = std::llround(timing.recorded(static_cast<double>(std::max(to, from + 1))));
+    return {start, std::max<core::SamplePosition>(end, start + 1)};
 }
 
 struct WaveformStyle

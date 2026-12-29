@@ -3,6 +3,7 @@
 #include "core/VocalTiming.h"
 #include "engine/AudioEngine.h"
 #include "engine/Stretch.h"
+#include "engine/pitch/Correction.h"
 #include "engine/pitch/VocalOps.h"
 #include "engine/pitch/VocalRender.h"
 #include "engine/pitch/VocalService.h"
@@ -12,6 +13,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <memory>
 #include <random>
@@ -400,6 +402,62 @@ TEST_CASE("A stretched clip plays its timing edits as a bounce renders them",
     const auto bounced = play(true);
     CHECK(levelDb(bounced, 0, static_cast<std::int64_t>(bounced.size())) > -40.0);
     CHECK((play(false) == bounced)); // in brackets: a failure should not print every sample
+}
+
+TEST_CASE("Reading an edited clip whole waits for its renders", "[engine][vocaltiming]")
+{
+    const auto& v = sung();
+    OneFileLoader loader;
+    VocalService service(loader), offline(loader, true);
+    const auto base = std::make_shared<MemoryAudioSource>(std::vector<Samples>{v.audio}, rate);
+    core::AudioClip clip;
+    clip.id = 5;
+    clip.mediaPath = "voice";
+    clip.length = v.analysis.length;
+    CHECK(service.finishedSourceFor(clip, rate, base) == base); // no edit
+    CHECK(service.finishedSourceFor(clip, rate, nullptr) == nullptr);
+    clip.vocal = v.edit;
+    moveNotes(clip.vocal, rate, {2}, ms(100));
+    // At once, with not even the analysis made.
+    const auto heard = readAll(*service.finishedSourceFor(clip, rate, base));
+    CHECK((heard == readAll(*offline.finishedSourceFor(clip, rate, base))));
+    CHECK((heard == render(clip.vocal)));
+}
+
+TEST_CASE("Chord-aware correction looks for chords where a note plays", "[engine][vocaltiming][pitch]")
+{
+    // A C under the first second of the timeline, an F under the second, a G after it.
+    core::Project p;
+    core::Track chords;
+    chords.id = 1;
+    core::MidiClip midi;
+    midi.id = 2;
+    midi.length = ms(4000);
+    for (int i = 0; i < 3; ++i)
+    {
+        core::MidiNote n;
+        n.id = static_cast<core::Id>(10 + i);
+        n.note = 60 + std::array{0, 5, 7}[static_cast<size_t>(i)];
+        n.start = ms(1000.0 * i);
+        n.length = ms(1000);
+        midi.notes.push_back(n);
+    }
+    chords.midiClips.push_back(midi);
+    p.tracks.push_back(chords);
+    core::AudioClip clip;
+    clip.length = ms(4000);
+    clip.vocal.analysisVersion = 1;
+    core::VocalNote note;
+    note.id = 20;
+    note.start = ms(700);
+    note.end = ms(1000);
+    clip.vocal.notes.push_back(note);
+    constexpr std::uint16_t c = 1u << 0, f = 1u << 5, g = 1u << 7;
+    CHECK(chordTonesUnder(p, 9, clip) == std::vector<std::uint16_t>{c});
+    clip.vocal.notes[0].startShift = clip.vocal.notes[0].endShift = ms(300);
+    CHECK(chordTonesUnder(p, 9, clip) == std::vector<std::uint16_t>{f});
+    clip.stretch = 2.0; // 1.0 to 1.3 s of the source play at 2.0 to 2.6 s
+    CHECK(chordTonesUnder(p, 9, clip) == std::vector<std::uint16_t>{g});
 }
 
 TEST_CASE("Splitting a retimed clip changes nothing it plays", "[engine][vocaltiming]")

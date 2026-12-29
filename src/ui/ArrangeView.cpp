@@ -207,6 +207,7 @@ void ArrangeView::setProject(const core::Project* project, bool valuesOnly)
     automation_.setProject(project);
     takes_.setProject(project);
     project_ = project;
+    timings_.clear();
     tempoMap_ = project_ != nullptr ? core::tempoMapOf(*project_) : core::TempoMap();
     tempoLane_.setProject(project);
     std::erase_if(selection_, [this](const ClipRef& ref) { return !spanOf(ref).has_value(); });
@@ -925,6 +926,17 @@ void ArrangeView::setPlayhead(core::SamplePosition position, bool playing, bool 
     }
     lastPlayheadX_ = x;
 } // ----- geometry -------------------------------------------------------------------------
+
+const core::VocalTiming& ArrangeView::timingOf(const core::AudioClip& clip)
+{
+    static const core::VocalTiming asRecorded;
+    if (!clip.vocal.active())
+        return asRecorded;
+    const auto [it, fresh] = timings_.try_emplace(clip.id);
+    if (fresh)
+        it->second = core::VocalTiming(clip.vocal, sampleRate());
+    return it->second;
+}
 
 double ArrangeView::sampleRate() const noexcept
 {

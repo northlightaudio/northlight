@@ -1,6 +1,6 @@
 # 15. Vocal timing edits
 
-**Status: in progress.** Steps 1 to 3 of [Build order](#build-order) are done; nothing a
+**Status: in progress.** Steps 1 to 4 of [Build order](#build-order) are done; nothing a
 user can reach yet. Extends [pitch-editing.md](pitch-editing.md).
 
 Moving and stretching the notes of a vocal in time, inside pitch mode: pull a late
@@ -177,9 +177,12 @@ retiming they would be wrong.
 | Normalise, Convert to MIDI, the tempo guess | Read the clip's edited source instead of the file |
 | Open in Sampler | Unchanged: the Sampler plays the file as recorded, as it already does with pitch edits |
 
-Reading the edited source also means that Normalise and Convert to MIDI hear pitch
-and gain edits, which they ignore today. That is a visible change and goes in the
-changelog.
+Reading the edited source also means that Normalise, Convert to MIDI and the tempo guess
+hear pitch and gain edits, which they ignored before. That is a visible change, in the
+changelog. They wait for the clip's renders (`VocalService::finishedSourceFor`).
+
+Take lanes need no change: a comp plays its takes without vocal edits, so a take draws
+as recorded.
 
 ## The Time tool
 
@@ -276,8 +279,8 @@ not while painting.
 3. **Rendering and the span swap**, through playback, bounce, freeze and clip stretch.
    **Done**, with a second listen (`northlight_retime_listen --renderer`) for what the
    first did not cover: the make-up gain, and notes both stretched and pitch-edited.
-4. The other readers, waveforms first.
-5. The Time tool, keys, menu, Inspector, launch flag and manual page.
+4. **The other readers. Done.** `--retime-vocal` retimes a clip for captures.
+5. The Time tool, keys, menu, Inspector and manual page.
 
 Steps 2 to 4 change nothing a user can reach, so the tool appears only when what it
 does is also drawn and bounced correctly.
@@ -323,6 +326,9 @@ does is also drawn and bounced correctly.
    4× too, but no limit was picked from it.
 2. Is there enough room to stretch? In seven real vocal takes, dragging the end of a note
    of at least 0.3 s reached 125% for 29 of 107 notes, 150% for 10 and 200% for 3. The
-   next silence or linked neighbour stops the rest before the 2× limit does.
-3. Should Normalise and Convert to MIDI start hearing pitch and gain edits in the same
-   release, or in a change of their own first?
+   next silence or linked neighbour stops the rest before the 2× limit does. The main
+   cause is that only silence is flexible: of the 273 gaps between notes in those takes,
+   8 hold a silence long enough and 182 more hold only a breath that long. If breaths
+   gave time as silences do, 63 notes would reach 125% and 43 would reach 150%. To settle
+   before step 5, with a listen: does a cut or filled breath sound right, and are these
+   really breaths, or room noise that the analysis calls breath?

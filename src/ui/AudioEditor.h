@@ -4,6 +4,7 @@
 #include "core/CommandFwd.h"
 #include "core/Model.h"
 #include "core/TempoMap.h"
+#include "core/VocalTiming.h"
 #include "engine/pitch/Correction.h"
 #include "engine/pitch/PitchAnalysis.h"
 #include "engine/pitch/VocalService.h"
@@ -200,6 +201,12 @@ private:
     // The same axis in timeline samples (through the clip's stretch), for the grid
     // and the ruler.
     TimelineViewport timelineView(const core::AudioClip& clip) const noexcept;
+    // The clip's source runs in played time; its notes, segments and analysis are in
+    // recorded time (core/VocalTiming.h). The same thing until a note is retimed.
+    float xForRecorded(double recorded) const noexcept { return xForSource(timing_.played(recorded)); }
+    core::SamplePosition recordedForX(float x) const noexcept;
+    core::VocalRange playedRange(const core::VocalNote& note) const noexcept;
+    bool plays(const core::AudioClip& clip, const core::VocalNote& note) const noexcept;
     float xForSource(double source) const noexcept;
     core::SamplePosition sourceForX(float x) const noexcept;
     float yForCents(float cents) const noexcept;
@@ -213,7 +220,7 @@ private:
     // A join between two notes near x (the left note), or null.
     const core::VocalNote* joinAt(juce::Point<int> p) const;
     bool isSelected(core::Id id) const noexcept;
-    float levelAt(core::SamplePosition source) const noexcept;
+    float levelAt(core::SamplePosition recorded) const noexcept;
 
     void paintToolbarBackground(juce::Graphics& g);
     void paintRuler(juce::Graphics& g);
@@ -245,7 +252,8 @@ private:
     audio::PeakStore& peaks_;
     engine::VocalService& vocal_;
     const core::Project* project_ = nullptr;
-    core::TempoMap tempoMap_; // the project's, rebuilt by setClip (every project change)
+    core::TempoMap tempoMap_;  // the project's, rebuilt by setClip (every project change)
+    core::VocalTiming timing_; // the clip's, rebuilt by setClip too
     core::Id trackId_ = core::invalidId, clipId_ = core::invalidId;
     Mode mode_ = Mode::wave;
     Tool tool_ = Tool::pitch;

@@ -1,5 +1,7 @@
 #include "engine/pitch/Correction.h"
 
+#include "core/VocalTiming.h"
+
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -205,12 +207,19 @@ std::vector<std::uint16_t>
 chordTonesUnder(const core::Project& project, core::Id trackId, const core::AudioClip& clip)
 {
     std::vector<std::uint16_t> out;
+    const core::VocalTiming timing(clip.vocal, project.sampleRate);
     for (const auto& n : clip.vocal.notes)
     {
-        // The note's middle third, on the timeline.
-        const auto len = n.length();
-        const auto from = clip.start + (n.start - clip.sourceOffset) + len / 3;
-        const auto to = clip.start + (n.start - clip.sourceOffset) + 2 * len / 3;
+        // The note's middle third, on the timeline: where it plays, through its timing and
+        // the clip's stretch.
+        const double start = timing.played(static_cast<double>(n.start));
+        const double length = timing.played(static_cast<double>(n.end)) - start;
+        const auto onTimeline = [&](double source)
+        {
+            return clip.start + static_cast<core::SamplePosition>(std::llround(
+                                    (source - static_cast<double>(clip.sourceOffset)) * clip.stretch));
+        };
+        const auto from = onTimeline(start + length / 3.0), to = onTimeline(start + 2.0 * length / 3.0);
         std::uint16_t mask = 0;
         for (const auto& t : project.tracks)
         {

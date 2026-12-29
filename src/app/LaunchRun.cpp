@@ -10,8 +10,10 @@
 #include "core/ProjectJson.h"
 #include "core/Settings.h"
 #include "core/TempoMap.h"
+#include "core/VocalTiming.h"
 #include "engine/Gain.h"
 #include "engine/OutputTap.h"
+#include "engine/pitch/VocalOps.h"
 #include "plugins/BuiltIns.h"
 #include "plugins/ChannelStrip.h"
 #include "plugins/FxTracks.h"
@@ -50,6 +52,37 @@ template <typename F> void onFirstAudioClip(ProjectSession& session, F&& f)
             f(track, track.clips.front());
             return;
         }
+}
+
+// --retime-vocal: every other phrase moved 100 ms later, and the last note of the rest
+// stretched as far as it goes up to half as long again.
+void retimeVocal(ProjectSession& session)
+{
+    onFirstAudioClip(
+        session,
+        [&](const core::Track& track, const core::AudioClip& clip)
+        {
+            namespace pitch = engine::pitch;
+            const double rate = session.project().sampleRate;
+            auto edit = clip.vocal;
+            std::vector<core::Id> phrase;
+            bool move = false;
+            for (size_t i = 0; i < clip.vocal.notes.size(); ++i)
+            {
+                phrase.push_back(clip.vocal.notes[i].id);
+                if (!core::vocaltiming::gapBefore(clip.vocal, i + 1, rate).flexible())
+                    continue;
+                if (move)
+                    pitch::moveNotes(edit, rate, phrase, static_cast<core::SamplePosition>(0.1 * rate));
+                else
+                    pitch::setNoteEdge(
+                        edit, rate, phrase.back(), pitch::NoteEdge::end, clip.vocal.notes[i].length() / 2);
+                move = !move;
+                phrase.clear();
+            }
+            session.execute(
+                std::make_unique<core::SetVocalEdit>(track.id, clip.id, std::move(edit), "Move timing"));
+        });
 }
 
 void timeLoad(LaunchRun& r, Args& a)
@@ -1275,6 +1308,11 @@ const std::vector<LaunchFlag<LaunchRun>>& LaunchRun::flags()
          0,
          "once that clip's pitch is analysed, mute its breaths",
          [](LaunchRun& r, Args&) { r.whenVocalReady([&r] { r.window.muteBreathsInEditor(); }, 60); }},
+        {"--retime-vocal",
+         "",
+         0,
+         "once that clip's pitch is analysed, move and stretch some of its notes in time",
+         [](LaunchRun& r, Args&) { r.whenVocalReady([&r] { retimeVocal(r.session); }, 60); }},
         {"--arrange-tool",
          "<name>",
          1,

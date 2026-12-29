@@ -144,21 +144,41 @@ double VocalTiming::played(double recorded) const noexcept
     return along(a.recorded, it->recorded, a.played, it->played, recorded);
 }
 
-double VocalTiming::recorded(double played) const noexcept
+std::size_t VocalTiming::nextAfter(double played) const noexcept
 {
-    if (points_.empty())
-        return played;
     const auto it =
         std::upper_bound(points_.begin(),
                          points_.end(),
                          played,
                          [](double at, const Point& p) { return at < static_cast<double>(p.played); });
-    if (it == points_.begin())
-        return played + static_cast<double>(it->recorded - it->played);
-    const auto& a = *(it - 1);
-    if (it == points_.end())
+    return static_cast<std::size_t>(it - points_.begin());
+}
+
+double VocalTiming::recordedBefore(std::size_t next, double played) const noexcept
+{
+    if (points_.empty())
+        return played;
+    if (next == 0)
+        return played + static_cast<double>(points_[0].recorded - points_[0].played);
+    const auto& a = points_[next - 1];
+    if (next == points_.size())
         return played + static_cast<double>(a.recorded - a.played);
-    return along(a.played, it->played, a.recorded, it->recorded, played);
+    return along(a.played, points_[next].played, a.recorded, points_[next].recorded, played);
+}
+
+double VocalTiming::recorded(double played) const noexcept
+{
+    return recordedBefore(nextAfter(played), played);
+}
+
+double VocalTimingReader::recorded(double played) noexcept
+{
+    const auto& points = timing_.points_;
+    if (next_ > 0 && played < static_cast<double>(points[next_ - 1].played))
+        next_ = timing_.nextAfter(played); // back: the next channel's first column
+    while (next_ < points.size() && played >= static_cast<double>(points[next_].played))
+        ++next_;
+    return timing_.recordedBefore(next_, played);
 }
 
 } // namespace northlight::core

@@ -161,6 +161,7 @@ void AudioEditor::setClip(const core::Project* project, core::Id trackId, core::
     trackId_ = trackId;
     clipId_ = clipId;
     const auto* c = clip();
+    timing_ = c != nullptr ? core::VocalTiming(c->vocal, project->sampleRate) : core::VocalTiming();
     if (c == nullptr)
     {
         selection_.clear();
@@ -278,10 +279,9 @@ void AudioEditor::stepSelection(int direction, bool extend)
             if (direction < 0)
                 break;
         }
-    const auto inClip = [&](const core::VocalNote& n)
-    { return n.end > cl->sourceOffset && static_cast<double>(n.start) < sourceEnd(*cl); };
     int next = at < 0 ? (direction > 0 ? 0 : static_cast<int>(notes.size()) - 1) : at + direction;
-    while (next >= 0 && next < static_cast<int>(notes.size()) && !inClip(notes[static_cast<size_t>(next)]))
+    while (next >= 0 && next < static_cast<int>(notes.size()) &&
+           !plays(*cl, notes[static_cast<size_t>(next)]))
         next += direction;
     if (next < 0 || next >= static_cast<int>(notes.size()))
         return;
@@ -292,10 +292,11 @@ void AudioEditor::stepSelection(int direction, bool extend)
         selection_.push_back(n.id);
     // Keep it in view.
     const auto area = gridArea();
-    if (xForSource(static_cast<double>(n.start)) < static_cast<float>(area.getX()) ||
-        xForSource(static_cast<double>(n.end)) > static_cast<float>(area.getRight()))
+    const auto played = playedRange(n);
+    if (xForSource(static_cast<double>(played.start)) < static_cast<float>(area.getX()) ||
+        xForSource(static_cast<double>(played.end)) > static_cast<float>(area.getRight()))
     {
-        scroll_ = n.start -
+        scroll_ = played.start -
                   static_cast<core::SamplePosition>(std::llround(area.getWidth() / 4.0 * samplesPerPixel_));
         updateScrollbars();
         notifyTimeView();
@@ -526,6 +527,24 @@ core::SamplePosition AudioEditor::sourceForX(float x) const noexcept
     return view().sampleAt(static_cast<double>(x));
 }
 
+core::SamplePosition AudioEditor::recordedForX(float x) const noexcept
+{
+    return static_cast<core::SamplePosition>(
+        std::llround(timing_.recorded(static_cast<double>(sourceForX(x)))));
+}
+
+core::VocalRange AudioEditor::playedRange(const core::VocalNote& note) const noexcept
+{
+    return {std::llround(timing_.played(static_cast<double>(note.start))),
+            std::llround(timing_.played(static_cast<double>(note.end)))};
+}
+
+bool AudioEditor::plays(const core::AudioClip& clip, const core::VocalNote& note) const noexcept
+{
+    const auto played = playedRange(note);
+    return played.end > clip.sourceOffset && static_cast<double>(played.start) < sourceEnd(clip);
+}
+
 // `cents` are the edit's (the media's pitch); the grid shows the pitch as it plays.
 float AudioEditor::yForCents(float cents) const noexcept
 {
@@ -561,8 +580,7 @@ void AudioEditor::fitPitchRange()
     float lo = 1.0e9f, hi = -1.0e9f;
     for (const auto& n : notes)
     {
-        if (static_cast<double>(n.end) < static_cast<double>(c->sourceOffset) ||
-            static_cast<double>(n.start) > sourceEnd(*c))
+        if (!plays(*c, n))
             continue;
         lo = std::min({lo, n.centre, n.target});
         hi = std::max({hi, n.centre, n.target});
@@ -673,12 +691,12 @@ bool AudioEditor::isSelected(core::Id id) const noexcept
     return std::find(selection_.begin(), selection_.end(), id) != selection_.end();
 }
 
-float AudioEditor::levelAt(core::SamplePosition source) const noexcept
+float AudioEditor::levelAt(core::SamplePosition recorded) const noexcept
 {
     if (analysis_ == nullptr || analysis_->hop <= 0)
         return 0.0f;
     const auto f = static_cast<size_t>(
-        std::clamp<core::SamplePosition>(source / analysis_->hop, 0, analysis_->frames() - 1));
+        std::clamp<core::SamplePosition>(recorded / analysis_->hop, 0, analysis_->frames() - 1));
     return std::clamp(
         (analysis_->levelDb[f] - levelFloor_) / std::max(1.0f, levelTop_ - levelFloor_), 0.0f, 1.0f);
 }
@@ -689,7 +707,7 @@ const core::VocalNote* AudioEditor::noteAt(juce::Point<int> p) const
         return nullptr;
     return pitchedit::noteAt(
         shownEdit(),
-        sourceForX(static_cast<float>(p.x)),
+        recordedForX(static_cast<float>(p.x)),
         static_cast<float>(p.y),
         [this](float cents) { return yForCents(cents); },
         static_cast<float>(semitoneHeight_));
@@ -697,7 +715,7 @@ const core::VocalNote* AudioEditor::noteAt(juce::Point<int> p) const
 
 const core::VocalSegment* AudioEditor::segmentAt(juce::Point<int> p) const
 {
-    const auto s = sourceForX(static_cast<float>(p.x));
+    const auto s = recordedForX(static_cast<float>(p.x));
     for (const auto& seg : shownEdit().segments)
         if (s >= seg.start && s < seg.end)
             return &seg;
@@ -712,7 +730,7 @@ const core::VocalNote* AudioEditor::joinAt(juce::Point<int> p) const
         shownEdit().notes,
         static_cast<float>(p.x),
         static_cast<float>(p.y),
-        [this](double source) { return xForSource(source); },
+        [this](double recorded) { return xForRecorded(recorded); },
         [this](float cents) { return yForCents(cents); },
         static_cast<float>(semitoneHeight_));
 }
@@ -787,11 +805,11 @@ void AudioEditor::paintWave(juce::Graphics& g)
     if (cl == nullptr || project_ == nullptr)
         return;
     const auto colour = trackColour();
-    const auto peaks = peaks_.viewFor(cl->mediaPath,
-                                      project_->sampleRate,
-                                      sourceForX(static_cast<float>(area.getX())),
-                                      sourceForX(static_cast<float>(area.getRight())) + 1,
-                                      samplesPerPixel_);
+    core::VocalTimingReader timing(timing_);
+    const auto shown = mediaUnder(
+        timing, sourceForX(static_cast<float>(area.getX())), sourceForX(static_cast<float>(area.getRight())));
+    const auto peaks =
+        peaks_.viewFor(cl->mediaPath, project_->sampleRate, shown.start, shown.end + 1, samplesPerPixel_);
     const double clipStart = static_cast<double>(cl->sourceOffset);
     const double clipEnd = sourceEnd(*cl);
     // Outside the clip the media dims.
@@ -825,7 +843,8 @@ void AudioEditor::paintWave(juce::Graphics& g)
             const auto s0 = sourceForX(static_cast<float>(x));
             const auto s1 = std::max(s0 + 1, sourceForX(static_cast<float>(x + 1)));
             const bool inside = static_cast<double>(s0) >= clipStart && static_cast<double>(s0) < clipEnd;
-            const auto r = peaks.lookup(ch, s0, s1);
+            const auto media = mediaUnder(timing, s0, s1);
+            const auto r = peaks.lookup(ch, media.start, media.end);
             const auto offset = static_cast<core::SamplePosition>(
                 std::llround(toTimelineSpan(*cl, static_cast<double>(s0 - cl->sourceOffset))));
             return WaveColumn{r.minimum, r.maximum, inside ? clipLevelAt(*cl, offset) : 1.0f, inside};
@@ -883,8 +902,8 @@ void AudioEditor::paintNote(juce::Graphics& g, const core::VocalNote& note, juce
 {
     const auto& c = theme_.colours;
     const auto grid = gridArea();
-    const float x0 = xForSource(static_cast<double>(note.start));
-    const float x1 = xForSource(static_cast<double>(note.end));
+    const float x0 = xForRecorded(static_cast<double>(note.start));
+    const float x1 = xForRecorded(static_cast<double>(note.end));
     if (x1 < grid.getX() || x0 > grid.getRight())
         return;
     const float yc = yForCents(note.target);
@@ -896,7 +915,7 @@ void AudioEditor::paintNote(juce::Graphics& g, const core::VocalNote& note, juce
     std::vector<juce::Point<float>> top;
     for (float x = x0; x <= x1; x += step)
     {
-        const float level = levelAt(sourceForX(std::min(x, x1)));
+        const float level = levelAt(recordedForX(std::min(x, x1)));
         top.emplace_back(x, yc - (1.5f + level * semitoneHeight_ * 0.75f));
     }
     top.emplace_back(x1, yc - 1.5f);
@@ -957,9 +976,10 @@ void AudioEditor::paintLane(juce::Graphics& g)
     {
         if (s.kind == core::VocalSegmentKind::silence && s.isIdentity())
             continue;
-        const float x0 = std::max(static_cast<float>(lane.getX()), xForSource(static_cast<double>(s.start)));
+        const float x0 =
+            std::max(static_cast<float>(lane.getX()), xForRecorded(static_cast<double>(s.start)));
         const float x1 =
-            std::min(static_cast<float>(lane.getRight()), xForSource(static_cast<double>(s.end)));
+            std::min(static_cast<float>(lane.getRight()), xForRecorded(static_cast<double>(s.end)));
         if (x1 <= x0)
             continue;
         auto r = juce::Rectangle<float>(
@@ -1125,8 +1145,8 @@ void AudioEditor::paintPitch(juce::Graphics& g)
     for (const auto& n : edit.notes)
     {
         // A note's blob, outline and label stay within a label's width of it.
-        const float left = xForSource(static_cast<double>(n.start));
-        const float right = xForSource(static_cast<double>(n.end));
+        const float left = xForRecorded(static_cast<double>(n.start));
+        const float right = xForRecorded(static_cast<double>(n.end));
         if (right + 64.0f < static_cast<float>(painted.getX()) ||
             left - 64.0f > static_cast<float>(painted.getRight()))
             continue;
@@ -1139,9 +1159,9 @@ void AudioEditor::paintPitch(juce::Graphics& g)
     const int hop = a.hop;
     const int paintedLeft = std::max(grid.getX(), painted.getX());
     const int paintedRight = std::min(grid.getRight(), painted.getRight());
-    const int f0 = std::max(0, static_cast<int>(sourceForX(static_cast<float>(paintedLeft)) / hop) - 1);
+    const int f0 = std::max(0, static_cast<int>(recordedForX(static_cast<float>(paintedLeft)) / hop) - 1);
     const int f1 =
-        std::min(a.frames(), static_cast<int>(sourceForX(static_cast<float>(paintedRight)) / hop) + 2);
+        std::min(a.frames(), static_cast<int>(recordedForX(static_cast<float>(paintedRight)) / hop) + 2);
     const auto strokeCurve = [&](const std::vector<float>& cents, juce::Colour col, float width)
     {
         juce::Path p;
@@ -1154,7 +1174,7 @@ void AudioEditor::paintPitch(juce::Graphics& g)
                 open = false;
                 continue;
             }
-            const float x = xForSource(static_cast<double>(f) * hop);
+            const float x = xForRecorded(static_cast<double>(f) * hop);
             const float y = yForCents(v);
             if (!open)
                 p.startNewSubPath(x, y);
@@ -1177,12 +1197,13 @@ void AudioEditor::paintPitch(juce::Graphics& g)
         const auto& r = edit.notes[i + 1];
         if (l.end != r.start || (l.id != hoverJoin_ && !(drag_ == Drag::transition && dragNote_ == l.id)))
             continue;
-        const float x = xForSource(static_cast<double>(l.end));
-        const float half =
-            static_cast<float>((l.transitionOut + r.transitionIn) / 2) / static_cast<float>(samplesPerPixel_);
+        const float x = xForRecorded(static_cast<double>(l.end));
+        const auto half = static_cast<double>((l.transitionOut + r.transitionIn) / 2);
+        const float x0 = xForRecorded(static_cast<double>(l.end) - half);
+        const float x1 = xForRecorded(static_cast<double>(l.end) + half);
         const float y = 0.5f * (yForCents(l.target) + yForCents(r.target));
         g.setColour(c.accent);
-        g.fillRect(x - half, y - 1.0f, 2.0f * half, 2.0f);
+        g.fillRect(x0, y - 1.0f, x1 - x0, 2.0f);
         g.fillEllipse(x - 4.0f, y - 4.0f, 8.0f, 8.0f);
     }
     g.restoreState();
@@ -1346,7 +1367,7 @@ void AudioEditor::mouseDown(const juce::MouseEvent& e)
             else if (note != nullptr)
             {
                 auto next = edit;
-                if (pitch::splitNote(next, *analysis_, note->id, sourceForX(static_cast<float>(e.x))))
+                if (pitch::splitNote(next, *analysis_, note->id, recordedForX(static_cast<float>(e.x))))
                     emit(std::move(next), "Split note");
             }
             return;
@@ -1386,10 +1407,15 @@ void AudioEditor::mouseDown(const juce::MouseEvent& e)
             dragNote_ = note->id;
             drag_ = tool_ == Tool::pitch ? Drag::pitch : tool_ == Tool::drift ? Drag::drift : Drag::vibrato;
             if (audition_ && onAudition)
-                onAudition(cl->start + static_cast<core::SamplePosition>(std::llround(toTimelineSpan(
-                                           *cl, static_cast<double>(note->start - cl->sourceOffset)))),
-                           cl->start + static_cast<core::SamplePosition>(std::llround(toTimelineSpan(
-                                           *cl, static_cast<double>(note->end - cl->sourceOffset)))));
+            {
+                const auto played = playedRange(*note);
+                const auto onTimeline = [&](core::SamplePosition source)
+                {
+                    return cl->start + static_cast<core::SamplePosition>(std::llround(toTimelineSpan(
+                                           *cl, static_cast<double>(source - cl->sourceOffset))));
+                };
+                onAudition(onTimeline(played.start), onTimeline(played.end));
+            }
             repaint();
             return;
         case Tool::breath:
@@ -1444,8 +1470,8 @@ void AudioEditor::mouseDrag(const juce::MouseEvent& e)
         case Drag::lasso:
         {
             lasso_ = juce::Rectangle<int>(dragStart_, e.getPosition()).getIntersection(gridArea());
-            const auto s0 = sourceForX(static_cast<float>(lasso_.getX()));
-            const auto s1 = sourceForX(static_cast<float>(lasso_.getRight()));
+            const auto s0 = recordedForX(static_cast<float>(lasso_.getX()));
+            const auto s1 = recordedForX(static_cast<float>(lasso_.getRight()));
             const float c0 = centsForY(static_cast<float>(lasso_.getBottom())),
                         c1 = centsForY(static_cast<float>(lasso_.getY()));
             if (!e.mods.isShiftDown() && !e.mods.isCtrlDown())
@@ -1481,10 +1507,11 @@ void AudioEditor::mouseDrag(const juce::MouseEvent& e)
                 if (notes[i].id == dragNote_)
                 {
                     const auto base = (notes[i].transitionOut + notes[i + 1].transitionIn) / 2;
-                    auto half = std::max<core::SamplePosition>(
-                        0,
-                        base + static_cast<core::SamplePosition>(std::abs(dx) * samplesPerPixel_ *
-                                                                 (dx >= 0 ? 1 : -1)));
+                    // The slide belongs to the sound: where the pointer went in the recording.
+                    const auto join = static_cast<double>(notes[i].end);
+                    const auto moved = timing_.recorded(timing_.played(join) + dx * samplesPerPixel_) - join;
+                    auto half =
+                        std::max<core::SamplePosition>(0, base + static_cast<core::SamplePosition>(moved));
                     notes[i].transitionOut = std::min(half, notes[i].length() * 2 / 5);
                     notes[i + 1].transitionIn = std::min(half, notes[i + 1].length() * 2 / 5);
                     half = notes[i].transitionOut + notes[i + 1].transitionIn;
@@ -1656,7 +1683,7 @@ void AudioEditor::mouseDoubleClick(const juce::MouseEvent& e)
     }
     else if (note != nullptr)
     {
-        if (pitch::splitNote(next, *analysis_, note->id, sourceForX(static_cast<float>(e.x))))
+        if (pitch::splitNote(next, *analysis_, note->id, recordedForX(static_cast<float>(e.x))))
             emit(std::move(next), "Split note");
     }
 }
@@ -1696,7 +1723,7 @@ void AudioEditor::selectAll()
     selection_.clear();
     if (const auto* cl = clip())
         for (const auto& n : cl->vocal.notes)
-            if (n.end > cl->sourceOffset && static_cast<double>(n.start) < sourceEnd(*cl))
+            if (plays(*cl, n))
                 selection_.push_back(n.id);
     selectionChanged();
     repaint();
@@ -1820,8 +1847,7 @@ void AudioEditor::correctToKey(const pitch::CorrectionOptions& options,
     for (size_t i = 0; i < cl->vocal.notes.size(); ++i)
     {
         const auto& n = cl->vocal.notes[i];
-        const bool inClip = n.end > cl->sourceOffset && static_cast<double>(n.start) < sourceEnd(*cl);
-        if (inClip && (selection_.empty() || isSelected(n.id)))
+        if (plays(*cl, n) && (selection_.empty() || isSelected(n.id)))
         {
             // At the pitch it plays: a transposed clip's key is the heard one.
             auto shifted = n;

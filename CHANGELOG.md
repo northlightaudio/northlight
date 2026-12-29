@@ -25,8 +25,17 @@ release is made, the Unreleased section becomes that release.
 - Convert to MIDI on an audio clip's menu turns a recorded melody or beatbox into
   notes on a new MIDI track, with Aurora or Pulsar to play them.
 
+### Changed
+
+- Normalise and the tempo guess hear an audio clip's vocal edits: a note you turned
+  down or muted counts as it plays, not as it was recorded.
+
 ### Fixed
 
+- Normalise works on clips of audio files longer than 30 seconds. It heard silence and
+  did nothing.
+- Correcting a vocal towards the chords under it finds the right chords when the clip is
+  time-stretched.
 - MP3 files play in time from any position and their waveforms match what plays.
   They used to drift by up to a tenth of a second when playback started anywhere
   but the start (variable-bitrate files could go silent), and every MP3 sat about

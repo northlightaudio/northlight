@@ -168,6 +168,7 @@ void ArrangeView::Painter::drawClip(juce::Graphics& g,
         const auto waveColour = colour.withAlpha(
             (muted ? v.theme_.track.waveformMutedAlpha : v.theme_.track.waveformAlpha) * dim);
         const WaveformStyle style{waveColour, waveColour, colour.withAlpha(0.3f * dim)};
+        core::VocalTimingReader timing(v.timingOf(clip));
         paintWaveform(g,
                       wave,
                       std::min(2, view.numChannels()),
@@ -179,7 +180,8 @@ void ArrangeView::Painter::drawClip(juce::Graphics& g,
                           const auto at = v.sampleForX(x) - clip.start;
                           const auto from = clip.sourceAt(at);
                           const auto to = clip.sourceAt(v.sampleForX(x + 1) - clip.start);
-                          const auto r = view.lookup(ch, from, std::max(to, from + 1));
+                          const auto media = mediaUnder(timing, from, to);
+                          const auto r = view.lookup(ch, media.start, media.end);
                           return WaveColumn{r.minimum, r.maximum, clipLevelAt(clip, at)};
                       });
     }
@@ -265,8 +267,10 @@ void ArrangeView::Painter::drawClip(juce::Graphics& g,
 
 engine::WaveformView ArrangeView::Painter::waveformIn(const core::AudioClip& clip, juce::Rectangle<int> wave)
 {
-    const auto first = clip.sourceAt(v.sampleForX(wave.getX()) - clip.start);
-    const auto last = clip.sourceAt(v.sampleForX(wave.getRight()) - clip.start);
+    core::VocalTimingReader timing(v.timingOf(clip));
+    const auto [first, last] = mediaUnder(timing,
+                                          clip.sourceAt(v.sampleForX(wave.getX()) - clip.start),
+                                          clip.sourceAt(v.sampleForX(wave.getRight()) - clip.start));
     return v.peaks_.viewFor(clip.mediaPath,
                             v.sampleRate(),
                             first,

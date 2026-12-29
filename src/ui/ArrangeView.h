@@ -4,6 +4,7 @@
 #include "core/CommandFwd.h"
 #include "core/Model.h"
 #include "core/TempoMap.h"
+#include "core/VocalTiming.h"
 #include "engine/Meters.h"
 #include "engine/Recording.h"
 #include "ui/AutomationLanes.h"
@@ -411,6 +412,8 @@ private:
     void scrollBarMoved(juce::ScrollBar*, double newRangeStart) override;
 
     double sampleRate() const noexcept;
+    // Where a clip's vocal timing edits play its media, built once per project change.
+    const core::VocalTiming& timingOf(const core::AudioClip& clip);
     int xForSample(core::SamplePosition s) const noexcept;
     core::SamplePosition sampleForX(int x) const noexcept;
     core::SamplePosition visibleSamples() const noexcept;
@@ -589,7 +592,8 @@ private:
     const Theme& theme_;
     audio::PeakStore& peaks_;
     const core::Project* project_ = nullptr;
-    core::TempoMap tempoMap_; // the project's, rebuilt on every setProject
+    core::TempoMap tempoMap_;                       // the project's, rebuilt on every setProject
+    std::map<core::Id, core::VocalTiming> timings_; // of the clips drawn since then
     core::SamplePosition playhead_ = 0;
     bool playing_ = false;
     bool recording_ = false;

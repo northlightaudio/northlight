@@ -145,6 +145,25 @@ TEST_CASE("Note timing survives apply, undo, redo and a save", "[core][vocaltimi
     CHECK(back->tracks[0].clips[0].vocal == edit);
 }
 
+TEST_CASE("Reading the timing forwards gives what looking each position up does", "[core][vocaltiming]")
+{
+    auto edit = test::timingPhrase();
+    edit.notes[0].startShift = -test::ms(100);
+    edit.notes[2].endShift = test::ms(150);
+    edit.notes[3].startShift = edit.notes[3].endShift = -test::ms(80);
+    for (const auto& timing : {VocalTiming(edit, test::timingRate), VocalTiming()})
+    {
+        VocalTimingReader reader(timing);
+        int wrong = 0;
+        for (int channel = 0; channel < 2; ++channel) // forwards, back to the start, forwards
+            for (double at = -5000.0; at < 200000.0; at += 37.5)
+                wrong += reader.recorded(at) != timing.recorded(at);
+        for (double at = 200000.0; at > -5000.0; at -= 1234.0)
+            wrong += reader.recorded(at) != timing.recorded(at);
+        CHECK(wrong == 0);
+    }
+}
+
 TEST_CASE("Only retimed notes write their timing, and a file without it opens", "[core][vocaltiming]")
 {
     Project p;

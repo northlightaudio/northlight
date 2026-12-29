@@ -1,5 +1,7 @@
 #include "engine/pitch/VocalService.h"
 
+#include "engine/rt/RealtimeGuard.h"
+
 #include <algorithm>
 #include <cstring>
 #include <filesystem>
@@ -333,6 +335,23 @@ std::shared_ptr<const AudioSource> VocalService::sourceFor(const core::AudioClip
         prune();
     }
     return std::make_shared<PitchEditedSource>(std::move(base), std::move(spans));
+}
+
+std::shared_ptr<const AudioSource> VocalService::finishedSourceFor(const core::AudioClip& clip,
+                                                                   double sampleRate,
+                                                                   std::shared_ptr<const AudioSource> base)
+{
+    NORTHLIGHT_ASSERT_NOT_REALTIME("VocalService::finishedSourceFor");
+    if (base == nullptr || !clip.vocal.changesSound())
+        return base;
+    if (!synchronous_)
+    {
+        if (analysis(clip.mediaPath, sampleRate) == nullptr)
+            waitUntilIdle();
+        sourceFor(clip, sampleRate, base); // asks for what is not rendered yet
+        waitUntilIdle();
+    }
+    return sourceFor(clip, sampleRate, std::move(base));
 }
 
 void VocalService::prune()

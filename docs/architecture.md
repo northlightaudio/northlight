@@ -367,7 +367,10 @@ time: `core::VocalTiming` turns an edit into the map between recorded and played
 the pitch-edited sound out in played time: moved sound is copied, a voiced run with a
 stretched note goes through Signalsmith Stretch (`stretchAlong`), and silences are cut or
 filled. While timing renders, `VocalService` plays the clip's previous spans as a whole
-set, because old and new together could play a word twice. Nothing in the UI offers
+set, because old and new together could play a word twice. Whatever reads the media goes
+through the same map: waveforms and the audio editor draw in played time (each view
+builds a clip's map when the project changes, not while painting), and Normalise, Convert
+to MIDI and the tempo guess read the clip's edited source. Nothing in the UI offers
 timing edits yet ([timing-edits.md](design/screens/timing-edits.md)). The
 stretch and the pitch edits compose in `MediaCache::sourceForClip`: the vocal hook
 runs first and returns a `PitchEditedSource` (the rendered phrases over the media),

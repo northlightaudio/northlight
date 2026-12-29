@@ -88,9 +88,27 @@ public:
     const std::vector<Point>& points() const noexcept { return points_; }
 
 private:
+    friend class VocalTimingReader;
+    // `next`: the first point that plays after `played`.
+    double recordedBefore(std::size_t next, double played) const noexcept;
+    std::size_t nextAfter(double played) const noexcept;
     void add(SamplePosition recorded, SamplePosition shift);
 
     std::vector<Point> points_; // both times strictly increasing
+};
+
+// VocalTiming::recorded() for positions that mostly move forwards, as a waveform's columns
+// do: it walks the points along with them instead of searching for each. The timing must
+// outlive it.
+class VocalTimingReader
+{
+public:
+    explicit VocalTimingReader(const VocalTiming& timing) noexcept : timing_(timing) {}
+    double recorded(double played) noexcept;
+
+private:
+    const VocalTiming& timing_;
+    std::size_t next_ = 0;
 };
 
 } // namespace northlight::core
