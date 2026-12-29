@@ -26,8 +26,8 @@ bool mergeWithNext(core::VocalEdit& edit, const PitchAnalysis& analysis, core::I
 
 // Timing (docs/design/screens/timing-edits.md). Edges linked to the ones moved move with
 // them. A move stops at the first limit it meets: a note's middle plays between half and
-// twice its recorded length, a silence keeps its shortest length, and nothing is pushed
-// past the ends of the media.
+// twice its recorded length, a silence keeps its shortest length, a breath plays between a third and twice
+// its own, and nothing is pushed past the ends of the media.
 
 enum class NoteEdge
 {

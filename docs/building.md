@@ -369,7 +369,8 @@ are only run by hand:
 - `northlight_retime_listen --out <folder> <vocal.wav>...` stretches held notes of real
   vocals with two methods and writes a page to compare them blind, the first step of
   [vocal timing edits](design/screens/timing-edits.md). `--renderer` writes a page of the
-  app's own rendering instead, alone and with pitch edits. `--self-test` checks the
+  app's own rendering instead, alone and with pitch edits. `--breaths` compares the
+  app's stretching of a breath between two notes with treating it as a silence. `--self-test` checks the
   methods on a synthetic voice.
 - `northlight_record_soak` pushes synthetic inputs through the real recording path
   faster than real time and verifies every file (`--inputs 16 --minutes 30 --speed 8`).

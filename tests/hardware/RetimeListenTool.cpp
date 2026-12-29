@@ -3,11 +3,14 @@
 // retiming and with Signalsmith Stretch, and writes both as WAV files, a page to
 // compare them blind, and a table of measurements. The prototypes are not used by the
 // app; --renderer plays the app's own rendering of timing edits instead, alone and with
-// pitch edits (step 3). Reads its inputs and never writes beside them.
+// pitch edits (step 3). --breaths compares the way a breath between two notes gives
+// or takes time in the app, by stretching, with two that treat it as a silence. Reads its inputs and never
+// writes beside them.
 //
-//   northlight_retime_listen --out <folder> [--threads 4] [--renderer] <vocal.wav>...
+//   northlight_retime_listen --out <folder> [--threads 4] [--renderer | --breaths] <vocal.wav>...
 //   northlight_retime_listen --self-test
 
+#include "core/VocalTiming.h"
 #include "engine/WavFile.h"
 #include "engine/pitch/PitchAnalysis.h"
 #include "engine/pitch/VocalOps.h"
@@ -802,6 +805,339 @@ bool writeRenderer(const std::vector<Input>& inputs,
     return page.good();
 }
 
+// ----- breaths that give time ----------------------------------------------------------------
+
+const char* const breathTail = R"html(];
+document.querySelector("h1").textContent = "Timing edits: breaths";
+document.querySelectorAll("body > p")[0].textContent = "The gap after one note gets shorter (the note is held longer) or longer (the note ends sooner). 1, 2 and 3 are three ways of doing that to the breath in the gap, shuffled on every row. Listen to the gap: does it still sound like the singer breathing, or like the room?";
+const marks = ["Good", "Audible", "Bad"], names = {whole: "Whole: cut or filled like a silence", quiet: "Quietest part only", stretch: "Stretched"};
+const store = "timing-breaths", ratings = JSON.parse(localStorage.getItem(store) || "{}"), methods = Object.keys(names);
+let shown = false;
+const el = (tag, text, parent) => { const e = document.createElement(tag); if (text) e.textContent = text; parent.append(e); return e; };
+const player = (src, parent) => { const a = el("audio", "", parent); a.controls = true; a.preload = "none"; a.src = src + ".wav"; a.style.width = "220px"; };
+const hash = s => { let h = 7; for (const c of s) h = (h * 31 + c.charCodeAt(0)) >>> 0; return h ^ (h >>> 7); };
+const shuffled = key => [...methods].sort((a, b) => hash(key + a) % 1009 - hash(key + b) % 1009);
+function summary() {
+  const lines = [];
+  for (const [change, label] of [["shorter", "Shorter gap"], ["shortest", "Shortest gap"], ["longer", "Longer gap"]]) for (const m of methods) {
+    const n = marks.map(r => examples.filter(x => ratings[`${x.id}_${change}_${m}`] === r).length);
+    if (n.some(Boolean)) lines.push(`${label}, ${names[m]}: good ${n[0]}, audible ${n[1]}, bad ${n[2]}`);
+  }
+  for (const [k, v] of Object.entries(ratings)) if (v === "Bad") lines.push(`bad: ${k}`);
+  document.getElementById("summary").textContent = shown ? lines.join("\n") || "Nothing rated yet." : `${Object.keys(ratings).length} clips rated. Show which is which to see the totals.`;
+  return lines.join("\n");
+}
+for (const x of examples) {
+  const box = document.getElementById("list");
+  el("h2", x.id, box); el("p", x.about, box);
+  player(`${x.id}_recorded`, el("p", "As recorded ", box));
+  const table = el("table", "", box), head = el("tr", "", table);
+  for (const h of ["Gap", "1", "2", "3"]) el("th", h, head);
+  for (const [change, label, has] of x.rows) {
+    const row = el("tr", "", table); el("td", label, row);
+    for (const m of shuffled(x.id + change)) {
+      const cell = el("td", "", row), id = `${x.id}_${change}_${m}`;
+      if (!has.includes(m)) { el("div", "No room this way", cell); continue; }
+      player(id, cell);
+      const tag = el("div", "", cell); tag.className = "tag"; tag.dataset.name = names[m];
+      const bar = el("div", "", cell);
+      for (const r of marks) {
+        const b = el("button", r, bar); b.setAttribute("aria-pressed", ratings[id] === r);
+        b.onclick = () => { ratings[id] = r; localStorage.setItem(store, JSON.stringify(ratings));
+          for (const o of bar.children) o.setAttribute("aria-pressed", o === b); summary(); };
+      }
+    }
+  }
+}
+document.getElementById("reveal").onclick = e => { shown = !shown; e.target.setAttribute("aria-pressed", shown);
+  for (const t of document.querySelectorAll(".tag")) t.textContent = shown ? t.dataset.name : ""; summary(); };
+document.getElementById("copy").onclick = () => navigator.clipboard.writeText(summary());
+document.addEventListener("play", e => { for (const a of document.querySelectorAll("audio")) if (a !== e.target) a.pause(); }, true);
+summary();
+</script></html>
+)html";
+
+enum class BreathMethod
+{
+    whole,   // the breath is a silence: its middle is cut, or filled with pieces of it
+    quiet,   // only its quietest part is
+    stretch, // the breath plays faster or slower, as in the app
+};
+constexpr std::array breathMethods{BreathMethod::whole, BreathMethod::quiet, BreathMethod::stretch};
+constexpr std::array breathNames{"whole", "quiet", "stretch"};
+
+double levelDb(const Samples& x, std::int64_t from, std::int64_t to)
+{
+    return 20.0 * std::log10(rms(x, from, to) + 1.0e-9);
+}
+
+// The longest stretch of a segment within 6 dB of its quietest 40 ms.
+Run quietestPart(const PitchAnalysis& a, const core::VocalSegment& s)
+{
+    const auto first = static_cast<int>(s.start / a.hop), last = static_cast<int>(s.end / a.hop);
+    const int window = std::max(1, static_cast<int>(0.04 * a.sampleRate / a.hop));
+    std::vector<float> smooth;
+    for (int f = first; f + window <= std::min(last, a.frames()); ++f)
+    {
+        float sum = 0.0f;
+        for (int k = 0; k < window; ++k)
+            sum += a.levelDb[static_cast<size_t>(f + k)];
+        smooth.push_back(sum / static_cast<float>(window));
+    }
+    if (smooth.empty())
+        return {s.start, s.start};
+    const float limit = *std::min_element(smooth.begin(), smooth.end()) + 6.0f;
+    int bestAt = 0, best = 0;
+    for (int f = 0, count = 0; f < static_cast<int>(smooth.size()); ++f)
+    {
+        count = smooth[static_cast<size_t>(f)] <= limit ? count + 1 : 0;
+        if (count > best)
+        {
+            best = count;
+            bestAt = f - count + 1;
+        }
+    }
+    const auto start = static_cast<std::int64_t>(first + bestAt) * a.hop;
+    return {std::max(s.start, start),
+            std::min(s.end, start + static_cast<std::int64_t>(best - 1 + window) * a.hop)};
+}
+
+// The edit with its breaths made into silences, as far as the method does.
+core::VocalEdit withFlexibleBreaths(const PitchAnalysis& a, const core::VocalEdit& edit, BreathMethod method)
+{
+    if (method == BreathMethod::stretch)
+        return edit;
+    auto out = edit;
+    out.segments.clear();
+    for (const auto& s : edit.segments)
+    {
+        if (s.kind != core::VocalSegmentKind::breath)
+        {
+            out.segments.push_back(s);
+            continue;
+        }
+        const auto silence = method == BreathMethod::quiet ? quietestPart(a, s) : Run{s.start, s.end};
+        const auto add = [&](std::int64_t start, std::int64_t end, core::VocalSegmentKind kind)
+        {
+            auto part = s;
+            part.start = start;
+            part.end = end;
+            part.kind = kind;
+            if (end > start)
+                out.segments.push_back(part);
+        };
+        add(s.start, silence.start, s.kind);
+        add(silence.start, silence.end, core::VocalSegmentKind::silence);
+        add(silence.end, s.end, s.kind);
+    }
+    return out;
+}
+
+// The whole media with the edit, as the app plays it.
+Samples renderEdit(const Input& input, const core::VocalEdit& edit)
+{
+    auto out = input.media;
+    const auto shift = engine::pitch::shiftCurve(input.analysis, edit);
+    for (const auto& plan : engine::pitch::planSpans(input.analysis, edit, 1))
+    {
+        const auto span = engine::pitch::renderSpan({input.media}, input.analysis, edit, shift, plan);
+        std::copy(span.channels[0].begin(), span.channels[0].end(), out.begin() + span.start);
+    }
+    return out;
+}
+
+struct BreathGap
+{
+    size_t file = 0;
+    core::Id note = 0;             // the one before the gap
+    std::int64_t from = 0, to = 0; // the gap
+    std::int64_t length = 0;       // of the breath
+    double level = 0.0;            // of the breath against the note, dB
+};
+
+core::VocalEdit numbered(const PitchAnalysis& a)
+{
+    auto edit = a.initialEdit();
+    core::Id id = 1;
+    for (auto& n : edit.notes)
+        n.id = id++;
+    return edit;
+}
+
+// How many long notes could be held longer under each rule.
+void printBreathRoom(const std::vector<Input>& inputs)
+{
+    using engine::pitch::NoteEdge;
+    std::printf("long notes (0.3 s or more) that can be held to 125%% / 150%% / 200%%:\n");
+    for (size_t rule = 0; rule < breathMethods.size(); ++rule)
+    {
+        int total = 0;
+        std::array<int, 3> reached{};
+        for (const auto& input : inputs)
+        {
+            const auto& a = input.analysis;
+            const auto edit = withFlexibleBreaths(a, numbered(a), breathMethods[rule]);
+            for (size_t i = 0; i < edit.notes.size(); ++i)
+            {
+                if (static_cast<double>(edit.notes[i].length()) < 0.3 * a.sampleRate)
+                    continue;
+                ++total;
+                const auto middle = core::vocaltiming::middleOf(edit, i, a.sampleRate).length();
+                for (size_t k = 0; k < reached.size(); ++k)
+                {
+                    auto held = edit;
+                    const auto wanted = middle / (k == 0 ? 4 : k == 1 ? 2 : 1);
+                    reached[k] += engine::pitch::setNoteEdge(
+                                      held, a.sampleRate, edit.notes[i].id, NoteEdge::end, wanted) >= wanted;
+                }
+            }
+        }
+        std::printf(
+            "  %-20s %d / %d / %d of %d\n", breathNames[rule], reached[0], reached[1], reached[2], total);
+    }
+}
+
+// Gaps with a breath and no silence, after a note long enough to give or take the time; spread
+// from the quietest breaths (perhaps only the room) to the loudest, at most three a file.
+std::vector<BreathGap> chooseBreaths(const std::vector<Input>& inputs)
+{
+    std::vector<BreathGap> all;
+    for (size_t file = 0; file < inputs.size(); ++file)
+    {
+        const auto& input = inputs[file];
+        const auto& a = input.analysis;
+        const auto edit = numbered(a);
+        const auto soft = withFlexibleBreaths(a, edit, BreathMethod::whole);
+        for (size_t i = 0; i + 1 < edit.notes.size(); ++i)
+        {
+            const auto gap = core::vocaltiming::gapBefore(soft, i + 1, a.sampleRate);
+            const auto& n = edit.notes[i];
+            if (!core::vocaltiming::gapBefore(edit, i + 1, a.sampleRate).breath || !gap.flexible() ||
+                static_cast<double>(gap.flex.length()) < 0.18 * a.sampleRate ||
+                static_cast<double>(gap.flex.length()) > 1.2 * a.sampleRate ||
+                static_cast<double>(n.length()) < 0.22 * a.sampleRate)
+                continue;
+            BreathGap b;
+            b.file = file;
+            b.note = n.id;
+            b.from = gap.range.start;
+            b.to = gap.range.end;
+            b.length = gap.flex.length();
+            b.level =
+                levelDb(input.media, gap.flex.start, gap.flex.end) - levelDb(input.media, n.start, n.end);
+            all.push_back(b);
+        }
+    }
+    std::printf("%zu gaps have a breath and no silence\n", all.size());
+    std::sort(all.begin(), all.end(), [](const auto& x, const auto& y) { return x.level < y.level; });
+    std::vector<BreathGap> chosen;
+    std::vector<int> used(inputs.size(), 0);
+    constexpr size_t wanted = 10;
+    for (size_t k = 0; k < wanted; ++k)
+        for (size_t i = all.size() * k / wanted; i < all.size() * (k + 1) / wanted; ++i)
+            if (used[all[i].file] < 3)
+            {
+                ++used[all[i].file];
+                chosen.push_back(all[i]);
+                break;
+            }
+    return chosen;
+}
+
+// The largest bend from one sample to the next, which a click makes large.
+double roughness(const Samples& x, std::int64_t from, std::int64_t to)
+{
+    float worst = 0.0f;
+    for (auto i = from; i < to; ++i)
+        worst = std::max(worst, std::abs(at(x, i - 1) - 2.0f * at(x, i) + at(x, i + 1)));
+    return worst;
+}
+
+bool writeBreaths(const std::vector<Input>& inputs, const std::filesystem::path& folder)
+{
+    printBreathRoom(inputs);
+    const auto chosen = chooseBreaths(inputs);
+    if (chosen.empty())
+        return false;
+    std::ofstream page(folder / "index.html", std::ios::binary);
+    page << pageHead;
+    struct Change
+    {
+        const char *name, *label;
+        double percent; // of the breath's length
+    };
+    constexpr std::array changes{Change{"shorter", "Shorter", 65.0},
+                                 Change{"shortest", "Shortest", 35.0},
+                                 Change{"longer", "Longer", 150.0}};
+    for (size_t e = 0; e < chosen.size(); ++e)
+    {
+        const auto& b = chosen[e];
+        const auto& input = inputs[b.file];
+        const auto& a = input.analysis;
+        const auto original = numbered(a);
+        const auto& note = *original.findNote(b.note);
+        const auto ms = [&a](std::int64_t samples)
+        { return static_cast<int>(std::lround(1000.0 * static_cast<double>(samples) / a.sampleRate)); };
+        const auto from =
+            std::max<std::int64_t>(0, note.start - static_cast<std::int64_t>(0.8 * a.sampleRate));
+        const auto to = std::min(a.length, b.to + static_cast<std::int64_t>(1.0 * a.sampleRate));
+        const auto write = [&](const std::string& file, const Samples& x)
+        {
+            return writeWav(
+                folder / (file + ".wav"), Samples(x.begin() + from, x.begin() + to), a.sampleRate);
+        };
+        char id[32], about[512];
+        std::snprintf(id, sizeof id, "breath-%02zu", e + 1);
+        std::snprintf(about,
+                      sizeof about,
+                      "%s at %.1f s. The gap is %.2f to %.2f s into the clip; the breath in it is %d ms long "
+                      "and %.0f dB under the note.",
+                      input.name.c_str(),
+                      static_cast<double>(b.from) / a.sampleRate,
+                      static_cast<double>(b.from - from) / a.sampleRate,
+                      static_cast<double>(b.to - from) / a.sampleRate,
+                      ms(b.length),
+                      -b.level);
+        std::printf("%s: %s\n", id, about);
+        page << "{id:\"" << id << "\",about:\"" << escaped(about) << "\",rows:[";
+        if (!write(std::string(id) + "_recorded", input.media))
+            return false;
+        std::int64_t before = 0;
+        for (const auto& change : changes)
+        {
+            using engine::pitch::NoteEdge;
+            const auto wanted = b.length - static_cast<std::int64_t>(b.length * change.percent / 100.0);
+            auto whole = withFlexibleBreaths(a, original, BreathMethod::whole);
+            const auto got = engine::pitch::setNoteEdge(whole, a.sampleRate, b.note, NoteEdge::end, wanted);
+            if (std::abs(got) < static_cast<std::int64_t>(0.04 * a.sampleRate) || got == before)
+                continue; // the note has no more to give than the row before
+            before = got;
+            page << "[\"" << change.name << "\",\"" << change.label << ": the breath " << ms(b.length)
+                 << " to " << ms(b.length - got) << " ms\",[";
+            for (size_t m = 0; m < breathMethods.size(); ++m)
+            {
+                auto edit = withFlexibleBreaths(a, original, breathMethods[m]);
+                if (engine::pitch::setNoteEdge(edit, a.sampleRate, b.note, NoteEdge::end, got) != got)
+                    continue; // not enough of it is quiet
+                const auto out = renderEdit(input, edit);
+                if (!write(std::string(id) + "_" + change.name + "_" + breathNames[m], out))
+                    return false;
+                page << "\"" << breathNames[m] << "\",";
+                std::printf("  %-8s %-7s gap %+4d ms, level %+.1f dB, roughness x%.2f\n",
+                            change.name,
+                            breathNames[m],
+                            ms(-got),
+                            levelDb(out, b.from + got, b.to) - levelDb(input.media, b.from, b.to),
+                            roughness(out, b.from + got, b.to) / roughness(input.media, b.from, b.to));
+            }
+            page << "]],";
+        }
+        page << "]},\n";
+    }
+    page << breathTail;
+    return page.good();
+}
+
 // ----- the self-test -------------------------------------------------------------------------
 
 // A synthetic held note with vibrato, breath over it and a pause on both sides.
@@ -879,7 +1215,7 @@ int main(int argc, char** argv)
     std::filesystem::path folder;
     std::vector<std::string> paths;
     int threads = 0;
-    bool renderer = false;
+    bool renderer = false, breaths = false;
     for (int i = 1; i < argc; ++i)
     {
         const std::string arg = argv[i];
@@ -889,6 +1225,8 @@ int main(int argc, char** argv)
             folder = argv[++i];
         else if (arg == "--renderer")
             renderer = true;
+        else if (arg == "--breaths")
+            breaths = true;
         else if (arg == "--threads" && i + 1 < argc)
             threads = std::atoi(argv[++i]);
         else
@@ -896,7 +1234,8 @@ int main(int argc, char** argv)
     }
     if (folder.empty() || paths.empty())
     {
-        std::printf("northlight_retime_listen --out <folder> [--threads <n>] [--renderer] <vocal.wav>...\n"
+        std::printf("northlight_retime_listen --out <folder> [--threads <n>] [--renderer | --breaths] "
+                    "<vocal.wav>...\n"
                     "northlight_retime_listen --self-test\n");
         return 2;
     }
@@ -924,6 +1263,15 @@ int main(int argc, char** argv)
         std::fflush(stdout);
         candidates.insert(candidates.end(), found.begin(), found.end());
         inputs.push_back(std::move(input));
+    }
+    if (breaths)
+    {
+        std::error_code failed;
+        std::filesystem::create_directories(folder, failed);
+        const bool written = writeBreaths(inputs, folder);
+        std::printf(written ? "wrote %s\n" : "found no breaths or could not write to %s\n",
+                    folder.string().c_str());
+        return written ? 0 : 1;
     }
     if (renderer)
         std::erase_if(candidates,

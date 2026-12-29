@@ -1,6 +1,6 @@
 # 15. Vocal timing edits
 
-**Status: in progress.** Steps 1 to 4 of [Build order](#build-order) are done; nothing a
+**Status: in progress.** Steps 1 to 5 of [Build order](#build-order) are done; nothing a
 user can reach yet. Extends [pitch-editing.md](pitch-editing.md).
 
 Moving and stretching the notes of a vocal in time, inside pitch mode: pull a late
@@ -13,10 +13,12 @@ edit stays exactly where it was.
 - Each note gets a **played position** beside its recorded one. A note is moved by
   its body and stretched by its edges, with a new **Time** tool.
 - **The clip never changes length.** The silence around a phrase gives or takes the
-  time; where there is no silence, the neighbouring notes stretch. Editing one word
+  time, or the breath where there is no silence; with neither, the neighbouring notes
+  stretch. Editing one word
   never shifts the rest of the song.
 - **Signalsmith Stretch does the stretching**, after the in-house PSOLA renderer has
-  made the pitch edits. Consonants, breaths and silences never go through it.
+  made the pitch edits. A breath that gives time
+  goes through it too; consonants and silences never do.
 - The audio thread does not change: it still reads finished spans over the media.
 
 The editor works on notes, because the analysis finds notes and not words. A word
@@ -63,22 +65,41 @@ notes around them, so the two cannot disagree.
 
 ### Between notes
 
-The longest silence of at least 60 ms in a gap is its **flexible** part.
+The longest silence of at least 60 ms in a gap is its **flexible** part. Between two
+notes with no such silence, it is the longest breath of at least 100 ms.
 
 | The gap between two notes | What happens |
 |---|---|
 | Has a flexible silence | What comes before the silence moves with the note before; what comes after moves with the note after. The silence takes up the difference, down to 60 ms |
-| Has none ("sunset": a consonant and no pause) | The gap keeps its length, and the two notes are **linked** through it: the end of one and the start of the next move together |
+| Has a flexible breath and no such silence | The same, and the breath stretches: it plays between a third and twice its length, and never under 60 ms |
+| Has neither ("sunset": a consonant and no pause) | The gap keeps its length, and the two notes are **linked** through it: the end of one and the start of the next move together |
 | Is no gap: the notes join | Linked: one edge, shared |
 
-So the "s" of "sun" travels with its vowel, and so does a breath just before the
-phrase. Linked notes always have equal shifts on the two sides of the link; the edit
-functions keep it so. If the silence between two notes is marked as a breath after they
-were moved apart, the longest part of the gap goes on taking up the difference, so
+So the "s" of "sun" travels with its vowel, and so does a breath between a
+silence and the phrase. Linked notes always have equal shifts on the two sides of the link; the edit
+functions keep it so. If the silence or breath between two notes is marked as a consonant after
+they were moved apart, the longest part of the gap goes on taking up the difference, so
 neither note jumps.
 
 Before the first note and after the last one, the end of the media counts as a
-silence that can grow (digital silence) but not shrink.
+silence that can grow (digital silence) but not shrink. A breath there goes along with
+its note.
+
+**Decision:** breaths give time because singers leave little silence. Of the 273 gaps
+between notes in seven real takes, 8 hold a long enough silence and 182 more only a
+breath. How far the end of a note of at least 0.3 s can be dragged, of 107 notes:
+
+| Reaches | Only silences give | Breaths give too |
+|---|---|---|
+| 125% | 29 | 61 |
+| 150% | 10 | 38 |
+| 200% | 3 | 19 |
+
+The analysis calls most soft sound between notes a breath, so this also covers room noise
+and the tails of words. In a blind listen to ten such gaps
+(`northlight_retime_listen --breaths`), stretching the breath sounded better than cutting
+or filling it as a silence, which would clip a word's tail. The limits stay near what was
+heard there: 35 to 150% of the breath's length.
 
 ### Inside a note
 
@@ -92,7 +113,7 @@ end that the "at most a third" rule shortens a protected part.
 **Limits:** the middle of a note plays between half and twice its recorded length. A
 drag stops at the first limit it meets, in the dragged notes or in a linked
 neighbour, or when a silence is down to 60 ms (its two copied
-ends and the crossfade between them, see [Rendering](#rendering)). Nothing pushes further notes along.
+ends and the crossfade between them, see [Rendering](#rendering)), or at a breath's limits. Nothing pushes further notes along.
 
 ## Rendering
 
@@ -124,7 +145,9 @@ A span with no timing edits stops after the first stage. In the second stage:
   that follows the map, so only the middles of the stretched notes change speed. There
   is no splice inside the voice. The result crossfades over 10 ms into the copied sound
   at the run's two ends, where the voice stops. This is what the listening check played.
-- **Consonants and breaths** are copied to their new place.
+- **Consonants, and breaths beside a flexible silence,** are copied to their new place.
+- **A flexible breath** keeps its first and last 25 ms, and the rest goes through the
+  library at one speed, crossfading over 10 ms into the copied ends.
 - **A flexible silence** keeps its first and last 25 ms. When it shrinks, the middle
   is cut with a 10 ms crossfade. When it grows, the middle is filled with
   overlapping 40 ms grains of the same room tone, from positions seeded by the
@@ -154,9 +177,9 @@ that, and the Vibrato tool can reduce it. Keeping the vibrato's own rate is defe
 
 - Spans are planned in played time. A retimed group of linked notes, with the
   consonants and breaths attached to it, is one span; the middle of each changed
-  silence is another. They meet end to end inside the copied 25 ms, so moving one
+  silence or breath is another. They meet end to end inside the copied 25 ms, so moving one
   phrase does not render the next one again.
-- A span's key covers the shifts, including the neighbours' shifts for a silence.
+- A span's key covers the shifts, including the neighbours' shifts for a silence or breath.
 - **While new timing renders, the clip's whole previous set of spans plays on.**
   Today each span falls back on its own, by matching its start and length. With
   timing, mixing old and new spans could drop a word or play it twice, so the swap
@@ -262,7 +285,7 @@ Reduce motion needs nothing here: no part of this animates.
 |---|---|
 | Timing map: built from a `VocalEdit`, converts both ways | `src/core/VocalTiming.*`, so the UI and the engine share it |
 | Edit functions: move, set an edge, reset, limits, links | `src/engine/pitch/VocalOps.*` |
-| The retiming stage, silence, span planning | `src/engine/pitch/VocalRender.*` |
+| The retiming stage, silences, breaths, span planning | `src/engine/pitch/VocalRender.*` |
 | Stretching a run at a rate that follows the map | `src/engine/Stretch.*`, beside `stretchAudio`, so the library stays in one place |
 | Swapping a whole set of spans | `VocalService::sourceFor` |
 | Gesture rules: edges, snapping | `src/ui/audioeditor/PitchEditing.*`, tested without the editor |
@@ -280,9 +303,11 @@ not while painting.
    **Done**, with a second listen (`northlight_retime_listen --renderer`) for what the
    first did not cover: the make-up gain, and notes both stretched and pitch-edited.
 4. **The other readers. Done.** `--retime-vocal` retimes a clip for captures.
-5. The Time tool, keys, menu, Inspector and manual page.
+5. **Breaths that give time. Done**, with a third listen
+   (`northlight_retime_listen --breaths`) to choose how.
+6. The Time tool, keys, menu, Inspector and manual page.
 
-Steps 2 to 4 change nothing a user can reach, so the tool appears only when what it
+Steps 2 to 5 change nothing a user can reach, so the tool appears only when what it
 does is also drawn and bounced correctly.
 
 ## Acceptance
@@ -295,7 +320,7 @@ does is also drawn and bounced correctly.
   kept (LPC distance, as for pitch edits), and no step at an edge exceeds the click
   threshold.
 - **Consonants** keep their length to the sample.
-- **Locality:** nothing changes beyond the silences around the edited group.
+- **Locality:** nothing changes beyond the silences or breaths around the edited group.
 - **The map** is increasing and converts there and back within a sample, for random
   edits. The edit functions never leave a limit or a link broken.
 - **Pitch and time together:** a note both raised and stretched meets both targets, within
@@ -324,11 +349,3 @@ does is also drawn and bounced correctly.
 
 1. Is 2× enough for holding a last note? The listening check rendered 3× and
    4× too, but no limit was picked from it.
-2. Is there enough room to stretch? In seven real vocal takes, dragging the end of a note
-   of at least 0.3 s reached 125% for 29 of 107 notes, 150% for 10 and 200% for 3. The
-   next silence or linked neighbour stops the rest before the 2× limit does. The main
-   cause is that only silence is flexible: of the 273 gaps between notes in those takes,
-   8 hold a silence long enough and 182 more hold only a breath that long. If breaths
-   gave time as silences do, 63 notes would reach 125% and 43 would reach 150%. To settle
-   before step 5, with a listen: does a cut or filled breath sound right, and are these
-   really breaths, or room noise that the analysis calls breath?

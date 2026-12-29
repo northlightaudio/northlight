@@ -13,9 +13,10 @@
 //
 //   - a note's first 60 ms and last 40 ms keep their speed where it meets unvoiced
 //     sound, and its middle takes the change;
-//   - the longest silence between two notes takes up the difference between them, and
-//     what lies either side of it moves with the nearer note;
-//   - with no such silence the two notes are linked: their facing edges move together.
+//   - the longest silence between two notes takes up the difference between them, or where
+//     there is none the longest breath, and what lies either side of it moves with the
+//     nearer note;
+//   - with neither the two notes are linked: their facing edges move together.
 
 namespace northlight::core
 {
@@ -31,13 +32,16 @@ struct VocalRange
 namespace vocaltiming
 {
 inline constexpr double headSeconds = 0.060, tailSeconds = 0.040; // a note's ends that keep their speed
-inline constexpr double silenceEdgeSeconds = 0.025; // a silence's ends that move with their notes
+inline constexpr double flexEdgeSeconds = 0.025; // a silence's or breath's ends that move with their notes
 // The shortest silence that takes up time, and the shortest it gets: its two ends and
 // a 10 ms crossfade between them.
 inline constexpr double shortestSilenceSeconds = 0.060;
+// The shortest breath that takes up time. It is stretched, so it plays between a third and
+// twice its length, and no shorter than a silence.
+inline constexpr double shortestBreathSeconds = 0.100;
 
-// How much of a silence of this length moves with the note at each end of it.
-SamplePosition silenceEdge(SamplePosition length, double sampleRate) noexcept;
+// How much of a silence or breath of this length moves with the note at each end of it.
+SamplePosition flexEdge(SamplePosition length, double sampleRate) noexcept;
 // The end of the edit's media: its notes and segments cover all of it.
 SamplePosition mediaEnd(const VocalEdit& edit) noexcept;
 // The part of a note that stretches.
@@ -58,8 +62,9 @@ constexpr SamplePosition mostLonger(SamplePosition middle) noexcept
 struct Gap
 {
     VocalRange range;
-    VocalRange silence; // the part that takes up time; empty when there is none
-    bool flexible() const noexcept { return silence.length() > 0; }
+    VocalRange flex;     // the part that takes up time; empty when there is none
+    bool breath = false; // it is a breath: stretched, where a silence is cut or filled
+    bool flexible() const noexcept { return flex.length() > 0; }
 };
 // The gap before note `next` (0 .. the number of notes: the last is after every note).
 // The notes either side of a gap that is not flexible are linked.

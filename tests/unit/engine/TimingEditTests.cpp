@@ -37,8 +37,15 @@ void checkSound(const core::VocalEdit& edit)
         const auto before = i > 0 ? edit.notes[i - 1].endShift : 0;
         const auto after = i < edit.notes.size() ? edit.notes[i].startShift : 0;
         INFO("gap before note " << i);
-        if (gap.flexible())
-            CHECK(gap.silence.length() + after - before >= shortest);
+        const auto length = gap.flex.length(), plays = length + after - before;
+        if (gap.breath)
+        {
+            CHECK(plays >= shortest);
+            CHECK(3 * plays >= length);
+            CHECK(plays <= 2 * length);
+        }
+        else if (gap.flexible())
+            CHECK(plays >= shortest);
         else if (i == 0 || i == edit.notes.size())
             CHECK(after >= before);
         else
@@ -96,6 +103,21 @@ TEST_CASE("A move stops at the first limit", "[engine][vocaltiming]")
         auto edit = test::timingPhrase();
         CHECK(moveNotes(edit, timingRate, {4}, -ms(2000)) == -ms(540));
         CHECK(moveNotes(edit, timingRate, {4}, -ms(10)) == 0);
+        checkSound(edit);
+    }
+    SECTION("a breath plays between a third and twice its length")
+    {
+        auto edit = test::breathyPhrase();
+        CHECK(moveNotes(edit, timingRate, {4}, -ms(2000)) == -ms(600));
+        checkSound(edit);
+    }
+    SECTION("a short breath keeps 60 ms, and plays at most twice its length")
+    {
+        auto edit = test::breathyPhrase();
+        edit.segments[2].kind = core::VocalSegmentKind::breath; // the 100 ms before note 3
+        CHECK(moveNotes(edit, timingRate, {3}, -ms(2000)) == -ms(40));
+        checkSound(edit);
+        CHECK(moveNotes(edit, timingRate, {3}, ms(2000)) == ms(140));
         checkSound(edit);
     }
     SECTION("a linked neighbour plays at half its length at least")
@@ -179,7 +201,7 @@ TEST_CASE("Any run of timing edits keeps the limits, the links and an increasing
     { return std::uniform_int_distribution<SamplePosition>(from, to)(random); };
     for (int run = 0; run < 60; ++run)
     {
-        auto edit = test::timingPhrase();
+        auto edit = run % 2 == 0 ? test::timingPhrase() : test::breathyPhrase();
         core::Id nextId = 100;
         for (int step = 0; step < 25; ++step)
         {

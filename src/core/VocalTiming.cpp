@@ -26,9 +26,9 @@ along(SamplePosition from, SamplePosition to, SamplePosition start, SamplePositi
 namespace vocaltiming
 {
 
-SamplePosition silenceEdge(SamplePosition length, double sampleRate) noexcept
+SamplePosition flexEdge(SamplePosition length, double sampleRate) noexcept
 {
-    const auto edge = samples(silenceEdgeSeconds, sampleRate);
+    const auto edge = samples(flexEdgeSeconds, sampleRate);
     return length > 2 * edge ? edge : length / 3;
 }
 
@@ -60,7 +60,8 @@ Gap gapBefore(const VocalEdit& edit, std::size_t next, double sampleRate) noexce
     gap.range = {first ? 0 : edit.notes[next - 1].end, last ? mediaEnd(edit) : edit.notes[next].start};
     if (gap.range.length() <= 0)
         return gap;
-    VocalRange longest; // of any kind
+    VocalRange longest, breath; // of any kind, and of breaths
+    bool longestIsBreath = false;
     auto it = std::lower_bound(edit.segments.begin(),
                                edit.segments.end(),
                                gap.range.start,
@@ -69,16 +70,31 @@ Gap gapBefore(const VocalEdit& edit, std::size_t next, double sampleRate) noexce
     {
         const VocalRange part{std::max(it->start, gap.range.start), std::min(it->end, gap.range.end)};
         if (part.length() > longest.length())
+        {
             longest = part;
-        if (it->kind == VocalSegmentKind::silence && part.length() > gap.silence.length())
-            gap.silence = part;
+            longestIsBreath = it->kind == VocalSegmentKind::breath;
+        }
+        if (it->kind == VocalSegmentKind::silence && part.length() > gap.flex.length())
+            gap.flex = part;
+        if (it->kind == VocalSegmentKind::breath && part.length() > breath.length())
+            breath = part;
     }
-    if (gap.silence.length() < samples(shortestSilenceSeconds, sampleRate))
-        gap.silence = {};
-    // Notes that were moved apart before the silence between them was marked as a breath
-    // or a consonant: the longest part still takes up the difference.
-    if (!gap.flexible() && !first && !last && edit.notes[next - 1].endShift != edit.notes[next].startShift)
-        gap.silence = longest.length() > 0 ? longest : gap.range;
+    if (gap.flex.length() < samples(shortestSilenceSeconds, sampleRate))
+        gap.flex = {};
+    if (gap.flexible() || first || last)
+        return gap;
+    if (breath.length() >= samples(shortestBreathSeconds, sampleRate))
+    {
+        gap.flex = breath;
+        gap.breath = true;
+    }
+    // Notes that were moved apart before the silence or breath between them was marked as a
+    // consonant: the longest part still takes up the difference.
+    else if (edit.notes[next - 1].endShift != edit.notes[next].startShift)
+    {
+        gap.flex = longest.length() > 0 ? longest : gap.range;
+        gap.breath = longestIsBreath;
+    }
     return gap;
 }
 
@@ -99,11 +115,11 @@ VocalTiming::VocalTiming(const VocalEdit& edit, double sampleRate)
         const auto after = last ? 0 : notes[i].startShift;
         if (gap.flexible())
         {
-            const auto keep = vocaltiming::silenceEdge(gap.silence.length(), sampleRate);
+            const auto keep = vocaltiming::flexEdge(gap.flex.length(), sampleRate);
             if (first)
                 add(0, 0);
-            add(gap.silence.start + keep, before);
-            add(gap.silence.end - keep, after);
+            add(gap.flex.start + keep, before);
+            add(gap.flex.end - keep, after);
             if (last)
                 add(gap.range.end, 0);
         }

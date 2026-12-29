@@ -53,4 +53,14 @@ inline core::VocalEdit timingPhrase()
     return edit;
 }
 
+// The same with no silence between notes 3 and 4: a breath of 900 ms joins them.
+inline core::VocalEdit breathyPhrase()
+{
+    auto edit = timingPhrase();
+    edit.segments[3].end = edit.segments[4].end;
+    edit.segments[3].kind = core::VocalSegmentKind::breath;
+    edit.segments.erase(edit.segments.begin() + 4);
+    return edit;
+}
+
 } // namespace northlight::test

@@ -77,11 +77,11 @@ TEST_CASE("A note keeps the speed of an end only where it meets unvoiced sound",
 TEST_CASE("The longest silence between two notes is the part that gives", "[core][vocaltiming]")
 {
     auto edit = test::timingPhrase();
-    CHECK(vocaltiming::gapBefore(edit, 0, timingRate).silence == VocalRange{0, ms(450)});
+    CHECK(vocaltiming::gapBefore(edit, 0, timingRate).flex == VocalRange{0, ms(450)});
     CHECK_FALSE(vocaltiming::gapBefore(edit, 1, timingRate).flexible()); // they join
     CHECK_FALSE(vocaltiming::gapBefore(edit, 2, timingRate).flexible()); // only a consonant
-    CHECK(vocaltiming::gapBefore(edit, 3, timingRate).silence == VocalRange{ms(2100), ms(2700)});
-    CHECK(vocaltiming::gapBefore(edit, 4, timingRate).silence == VocalRange{ms(3500), ms(4000)});
+    CHECK(vocaltiming::gapBefore(edit, 3, timingRate).flex == VocalRange{ms(2100), ms(2700)});
+    CHECK(vocaltiming::gapBefore(edit, 4, timingRate).flex == VocalRange{ms(3500), ms(4000)});
     // Under 60 ms it is part of the consonant (a stop's closure).
     edit.segments[2].kind = VocalSegmentKind::silence;
     CHECK(vocaltiming::gapBefore(edit, 2, timingRate).flexible());
@@ -180,4 +180,37 @@ TEST_CASE("Only retimed notes write their timing, and a file without it opens", 
     const auto back = projectFromJson(text);
     REQUIRE(back.has_value());
     CHECK_FALSE(back->tracks[0].clips[0].vocal.notes[0].isRetimed());
+}
+
+TEST_CASE("Without a silence between two notes the breath gives", "[core][vocaltiming]")
+{
+    auto edit = test::breathyPhrase();
+    auto gap = vocaltiming::gapBefore(edit, 3, timingRate);
+    CHECK(gap.breath);
+    CHECK(gap.flex == VocalRange{ms(2100), ms(3000)});
+    edit.notes[3].startShift = edit.notes[3].endShift = -ms(200);
+    const VocalTiming timing(edit, timingRate);
+    const auto playedMs = [&timing](double at) { return timing.played(at * 48.0) / 48.0; };
+    CHECK(playedMs(2125) == 2125.0); // its ends keep their speed
+    CHECK(playedMs(2550) == Catch::Approx(2450.0));
+    CHECK(playedMs(2975) == 2775.0);
+    CHECK(playedMs(3000) == 2800.0);
+
+    // A silence is taken first, however much longer the breath beside it.
+    edit = test::timingPhrase();
+    edit.segments[3].end = edit.segments[4].start = ms(2160);
+    gap = vocaltiming::gapBefore(edit, 3, timingRate);
+    CHECK_FALSE(gap.breath);
+    CHECK(gap.flex == VocalRange{ms(2100), ms(2160)});
+
+    // Under 100 ms a breath is too short to stretch well, and links its notes.
+    edit.segments[2].kind = VocalSegmentKind::breath;
+    CHECK(vocaltiming::gapBefore(edit, 2, timingRate).breath);
+    edit.segments[2].start += 1;
+    CHECK_FALSE(vocaltiming::gapBefore(edit, 2, timingRate).flexible());
+
+    // At the ends of the media a breath goes along with its note.
+    edit.segments.front().kind = edit.segments.back().kind = VocalSegmentKind::breath;
+    CHECK_FALSE(vocaltiming::gapBefore(edit, 0, timingRate).flexible());
+    CHECK_FALSE(vocaltiming::gapBefore(edit, 4, timingRate).flexible());
 }

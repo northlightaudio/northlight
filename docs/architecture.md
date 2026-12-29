@@ -365,8 +365,8 @@ in-house PSOLA renderer. A vocal note can also hold how far its edges were moved
 time: `core::VocalTiming` turns an edit into the map between recorded and played time, and
 `engine/pitch/VocalOps` moves and stretches notes within their limits. `VocalRender` lays
 the pitch-edited sound out in played time: moved sound is copied, a voiced run with a
-stretched note goes through Signalsmith Stretch (`stretchAlong`), and silences are cut or
-filled. While timing renders, `VocalService` plays the clip's previous spans as a whole
+stretched note goes through Signalsmith Stretch (`stretchAlong`), silences are cut or
+filled, and a breath between two notes with no silence is stretched. While timing renders, `VocalService` plays the clip's previous spans as a whole
 set, because old and new together could play a word twice. Whatever reads the media goes
 through the same map: waveforms and the audio editor draw in played time (each view
 builds a clip's map when the project changes, not while painting), and Normalise, Convert

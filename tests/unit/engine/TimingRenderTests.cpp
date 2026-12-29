@@ -135,8 +135,8 @@ TEST_CASE("A moved word is the recording at its new place, consonant and all", "
         const auto out = render(edit);
         REQUIRE(out.size() == v.audio.size());
         const auto& note = v.edit.notes[1];
-        const auto before = core::vocaltiming::gapBefore(v.edit, 1, rate).silence;
-        const auto after = core::vocaltiming::gapBefore(v.edit, 2, rate).silence;
+        const auto before = core::vocaltiming::gapBefore(v.edit, 1, rate).flex;
+        const auto after = core::vocaltiming::gapBefore(v.edit, 2, rate).flex;
         std::int64_t moved = 0, changed = 0;
         for (auto i = before.end - ms(25); i < after.start + ms(25); ++i)
             moved += out[static_cast<size_t>(i + by)] != v.audio[static_cast<size_t>(i)];
@@ -154,7 +154,7 @@ TEST_CASE("A moved word is the recording at its new place, consonant and all", "
 TEST_CASE("The silences around a moved word keep their level and do not click", "[engine][vocaltiming]")
 {
     const auto& v = sung();
-    const auto silence = core::vocaltiming::gapBefore(v.edit, 1, rate).silence;
+    const auto silence = core::vocaltiming::gapBefore(v.edit, 1, rate).flex;
     const auto from = silence.start + ms(25), to = silence.end - ms(25);
     const auto level = levelDb(v.audio, from, to);
     const auto bend = roughness(v.audio, from, to);
@@ -314,6 +314,56 @@ TEST_CASE("Timing a file could not have come by still renders inside the media",
             if (!std::isfinite(x))
                 FAIL("not a number");
     }
+}
+
+TEST_CASE("A breath between two words stretches to make room, and only the breath", "[engine][vocaltiming]")
+{
+    northlight::testing::Singer singer(rate);
+    singer.rest(0.3).vowel(0.6, 220.0f).breath(0.4, -34.0f).vowel(0.6, 262.0f).rest(0.3);
+    const auto& audio = singer.audio();
+    const auto a = analyse({audio}, rate);
+    auto original = a.initialEdit();
+    REQUIRE(original.notes.size() == 2);
+    original.notes[0].id = 1;
+    original.notes[1].id = 2;
+    const auto gap = core::vocaltiming::gapBefore(original, 1, rate);
+    REQUIRE(gap.breath);
+    const auto play = [&](const core::VocalEdit& edit)
+    {
+        auto out = audio;
+        for (const auto& s : spansOf(audio, a, edit))
+            std::copy(s.channels[0].begin(), s.channels[0].end(), out.begin() + s.start);
+        return out;
+    };
+    const auto from = gap.flex.start + ms(40), to = gap.flex.end - ms(40);
+    for (const auto by : {ms(-200), ms(-1), ms(1), ms(200)})
+    {
+        auto edit = original;
+        REQUIRE(moveNotes(edit, rate, {2}, by) == by);
+        const auto plans = planSpans(a, edit, 1);
+        REQUIRE(plans.size() == 3); // breath, word, silence
+        CHECK(plans[0].part == SpanPlan::Part::breath);
+        CHECK(plans[1].start == plans[0].end);
+        const auto out = play(edit);
+        INFO("moved by " << by);
+        // Up to the breath's own ends everything is the recording.
+        std::int64_t changed = 0, moved = 0;
+        for (std::int64_t i = 0; i < gap.flex.start + ms(15); ++i)
+            changed += out[static_cast<size_t>(i)] != audio[static_cast<size_t>(i)];
+        for (auto i = gap.flex.end - ms(15); i < original.notes[1].end; ++i)
+            moved += out[static_cast<size_t>(i + by)] != audio[static_cast<size_t>(i)];
+        CHECK(changed == 0);
+        CHECK(moved == 0);
+        CHECK(std::abs(levelDb(out, from, to + by) - levelDb(audio, from, to)) < 2.0);
+        CHECK(roughness(out, gap.flex.start, gap.flex.end + by) <
+              1.5f * roughness(audio, gap.flex.start, gap.flex.end));
+    }
+    // Its own gain goes with it.
+    auto muted = original;
+    REQUIRE(moveNotes(muted, rate, {2}, ms(150)) == ms(150));
+    for (auto& s : muted.segments)
+        s.muted = s.kind == core::VocalSegmentKind::breath;
+    CHECK(levelDb(play(muted), from + ms(20), to + ms(130)) < -80.0);
 }
 
 TEST_CASE("Both channels of a stereo vocal stretch together", "[engine][vocaltiming]")

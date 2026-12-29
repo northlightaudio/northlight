@@ -28,8 +28,12 @@ public:
         {
             const auto gap = core::vocaltiming::gapBefore(edit, i, sampleRate);
             const bool atMediaEnd = i == 0 || i == count;
-            if (gap.flexible())
-                limits_.push_back({std::min<SamplePosition>(0, shortest - gap.silence.length()), unlimited});
+            const auto length = gap.flex.length();
+            if (gap.breath)
+                limits_.push_back(
+                    {std::min<SamplePosition>(0, std::max(shortest, (length + 2) / 3) - length), length});
+            else if (gap.flexible())
+                limits_.push_back({std::min<SamplePosition>(0, shortest - length), unlimited});
             else // linked, or a silence past the end of the media that can only grow
                 limits_.push_back({0, atMediaEnd ? unlimited : 0});
             if (i == count)
