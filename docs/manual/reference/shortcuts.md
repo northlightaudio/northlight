@@ -202,8 +202,9 @@ focus.
 
 | Action | Default key |
 |---|---|
-| Tools: pitch, split, drift, vibrato, breath (fixed) | 1 to 5 |
+| Tools: pitch, split, drift, vibrato, breath, time (fixed) | 1 to 6 |
 | Move notes up or down a semitone; Shift: 10 cents (fixed) | Up / Down |
+| Move notes earlier or later by 10 ms; Shift: 1 ms (fixed) | Alt+Left / Alt+Right |
 | Select the previous or next note; Shift extends (fixed) | Left / Right |
 | Mute or unmute the selected notes | M |
 | Select every note | Ctrl+A |

@@ -123,8 +123,9 @@ enum class Command
     pianoRollVelocity,      // Alt+Up / Down (Shift: by one)
     pianoRollInsertNote,
     // The audio editor's (in pitch mode, while it has the focus).
-    audioEditorTool, // 1 to 5, in the tools' order
+    audioEditorTool, // 1 to 6, in the tools' order
     audioEditorNudgePitch,
+    audioEditorNudgeTime,     // Alt+Left / Right (Shift: fine)
     audioEditorStepSelection, // Left / Right (Shift extends)
     audioEditorMute,
     audioEditorSelectAll,

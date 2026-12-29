@@ -3,10 +3,12 @@
 #include "core/Command.h"
 #include "core/NoteNames.h"
 #include "core/TempoMap.h"
+#include "engine/pitch/VocalOps.h"
 #include "ui/Db.h"
 #include "ui/NorthlightLookAndFeel.h"
 #include "ui/Shortcuts.h"
 #include "ui/TrackIcon.h"
+#include "ui/audioeditor/TimeEditing.h"
 #include "ui/components/Accessibility.h"
 
 #include <algorithm>
@@ -354,6 +356,19 @@ InspectorPanel::InspectorPanel(const Theme& theme)
     }
     slideIn_.setTooltip("The slide into the note from the one before");
     slideOut_.setTooltip("The slide out of the note into the next");
+    vocalMoved_.setRange(-60000.0, 60000.0, 1.0);
+    vocalMoved_.setUnit("ms");
+    vocalMoved_.format = [](double ms)
+    { return timeedit::signedMs(ms).upToLastOccurrenceOf(" ", false, false); };
+    vocalMoved_.parse = [](const juce::String& text)
+    {
+        return text.replace(juce::String::fromUTF8("\xe2\x88\x92"), "-")
+            .retainCharacters("0123456789.-")
+            .getDoubleValue();
+    };
+    vocalLength_.setRange(1.0, 400.0, 1.0);
+    vocalLength_.setDecimals(0);
+    vocalLength_.setUnit("%");
     vocalGain_.setRange(-48.0, 12.0, 0.1);
     vocalGain_.setDecimals(1);
     vocalGain_.setUnit("dB");
@@ -362,6 +377,8 @@ InspectorPanel::InspectorPanel(const Theme& theme)
     gesture(vocalVibrato_, "Set vibrato");
     gesture(slideIn_, "Set slide");
     gesture(slideOut_, "Set slide");
+    gesture(vocalMoved_, "Move timing");
+    gesture(vocalLength_, "Stretch note");
     gesture(vocalGain_, "Set note gain");
     const auto transpose = [this]
     {
@@ -405,12 +422,37 @@ InspectorPanel::InspectorPanel(const Theme& theme)
     };
     slideIn_.onValueChanged = [slide](double ms) { slide(true, ms); };
     slideOut_.onValueChanged = [slide](double ms) { slide(false, ms); };
+    vocalMoved_.onValueChanged = [this](double ms)
+    {
+        const auto first = selectedVocalNotes();
+        const auto* c = vocalClip();
+        if (updating_ || first.empty() || c == nullptr)
+            return;
+        const auto delta = std::llround(ms * sampleRate() / 1000.0 / c->stretch) - first.front().startShift;
+        editVocal("Move timing",
+                  [&](core::VocalEdit& edit)
+                  { engine::pitch::moveNotes(edit, sampleRate(), notes_, delta); });
+    };
+    vocalLength_.onValueChanged = [this](double percent)
+    {
+        if (!updating_)
+            editVocal("Stretch note",
+                      [&](core::VocalEdit& edit)
+                      { timeedit::setLengths(edit, sampleRate(), notes_, percent / 100.0); });
+    };
     vocalGain_.onValueChanged = [this](double db)
     {
         if (!updating_)
             editVocalNotes("Set note gain", [db](core::VocalNote& n) { n.gainDb = static_cast<float>(db); });
     };
-    for (auto* f : {&vocalPitch_, &vocalDrift_, &vocalVibrato_, &slideIn_, &slideOut_, &vocalGain_})
+    for (auto* f : {&vocalPitch_,
+                    &vocalDrift_,
+                    &vocalVibrato_,
+                    &slideIn_,
+                    &slideOut_,
+                    &vocalMoved_,
+                    &vocalLength_,
+                    &vocalGain_})
         addChildComponent(*f);
 }
 
@@ -530,16 +572,26 @@ void InspectorPanel::editNotes(const std::string& name, const std::function<void
 void InspectorPanel::editVocalNotes(const std::string& name,
                                     const std::function<void(core::VocalNote&)>& change)
 {
+    editVocal(name,
+              [&](core::VocalEdit& edit)
+              {
+                  for (auto& n : edit.notes)
+                      if (std::find(notes_.begin(), notes_.end(), n.id) != notes_.end())
+                          change(n);
+              });
+}
+
+void InspectorPanel::editVocal(const std::string& name, const std::function<void(core::VocalEdit&)>& change)
+{
     const auto* c = vocalClip();
     if (c == nullptr || !onCommand)
         return;
     auto edit = c->vocal;
-    for (auto& n : edit.notes)
-        if (std::find(notes_.begin(), notes_.end(), n.id) != notes_.end())
-            change(n);
+    change(edit);
     if (edit == c->vocal)
-        return;
-    onCommand(std::make_unique<core::SetVocalEdit>(notesTrack_, notesClip_, std::move(edit), name));
+        refresh(); // a value past a limit shows as the limit
+    else
+        onCommand(std::make_unique<core::SetVocalEdit>(notesTrack_, notesClip_, std::move(edit), name));
 }
 
 const core::Track* InspectorPanel::track() const
@@ -581,7 +633,14 @@ void InspectorPanel::refresh()
     const bool notesMode = showing == Shows::notes, vocalMode = showing == Shows::vocalNotes;
     for (auto* f : {&notePitch_, &noteStart_, &noteLength_, &noteVelocity_})
         f->setVisible(notesMode);
-    for (auto* f : {&vocalPitch_, &vocalDrift_, &vocalVibrato_, &slideIn_, &slideOut_, &vocalGain_})
+    for (auto* f : {&vocalPitch_,
+                    &vocalDrift_,
+                    &vocalVibrato_,
+                    &slideIn_,
+                    &slideOut_,
+                    &vocalMoved_,
+                    &vocalLength_,
+                    &vocalGain_})
         f->setVisible(vocalMode);
     noteMute_.setVisible(notesMode || vocalMode);
     if (notesMode)
@@ -639,6 +698,15 @@ void InspectorPanel::refresh()
             slideIn_.setValue(static_cast<double>(n.transitionIn) * 1000.0 / sr, juce::dontSendNotification);
             slideOut_.setValue(static_cast<double>(n.transitionOut) * 1000.0 / sr,
                                juce::dontSendNotification);
+            const double heardMs = c->stretch * 1000.0 / sr;
+            const auto plays = static_cast<double>(n.length() + n.endShift - n.startShift);
+            vocalMoved_.setValue(static_cast<double>(n.startShift) * heardMs, juce::dontSendNotification);
+            vocalMoved_.setTooltip("How much later the note starts than it was sung");
+            vocalLength_.setValue(100.0 * plays /
+                                      static_cast<double>(std::max<core::SamplePosition>(1, n.length())),
+                                  juce::dontSendNotification);
+            vocalLength_.setTooltip("The note's length against how it was sung: it plays for " +
+                                    juce::String(juce::roundToInt(plays * heardMs)) + " ms");
             vocalGain_.setValue(n.gainDb, juce::dontSendNotification);
             showToggle(noteMute_, n.muted);
         }
@@ -915,6 +983,8 @@ void InspectorPanel::resized()
             vocalVibrato_.setBounds(row("Vibrato", rowH).removeFromRight(fieldWide));
             slideIn_.setBounds(row("Slide in", rowH).removeFromRight(fieldWide));
             slideOut_.setBounds(row("Slide out", rowH).removeFromRight(fieldWide));
+            vocalMoved_.setBounds(row("Moved", rowH).removeFromRight(fieldWide));
+            vocalLength_.setBounds(row("Length", rowH).removeFromRight(fieldWide));
             vocalGain_.setBounds(row("Gain", rowH).removeFromRight(fieldWide));
         }
         y += sp.xs;

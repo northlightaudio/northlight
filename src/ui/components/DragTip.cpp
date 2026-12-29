@@ -18,6 +18,7 @@ void paintDragTip(juce::Graphics& g,
         box.setX(at.x - w - 6);
     if (box.getBottom() > bounds.getBottom())
         box.setY(at.y - h - 6);
+    box = box.constrainedWithin(bounds); // the pointer may be dragged outside the view
     g.setColour(c.surface2);
     g.fillRoundedRectangle(box.toFloat(), theme.radius.sm);
     g.setColour(c.lineStrong);

@@ -86,6 +86,8 @@ public:
     // The audio editor on an audio clip, in pitch mode when asked.
     void openAudioEditor(core::Id trackId, core::Id clipId, bool pitch = false);
     void zoomAudioEditor(double samplesPerPixel, double secondsIntoClip);
+    // Its pitch tool, in the tools' order from 0, with every note selected when asked.
+    void setAudioEditorTool(int tool, bool selectNotes);
     // Selects an audio clip as a click on it would, so the inspector shows it.
     void selectClip(core::Id trackId, core::Id clipId);
     // Launch-flag conveniences for the audio editor's pitch tools.

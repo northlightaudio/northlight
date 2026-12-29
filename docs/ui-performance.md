@@ -61,7 +61,9 @@ change pass.
 The median of repeated paints at 200% (the software renderer, so slower than the
 app's Direct2D), whole and for what a hover and a live frame repaint, for every
 card, a 12-track mixer, the arrange view (16 tracks of 20 clips) and the piano roll
-(400 notes), with what a playhead frame repaints. Times depend on the machine and the build, so the test
+(400 notes), with what a playhead frame repaints; the audio editor over a 30 s vocal
+of 60 retimed notes, with and without the Time tool; and what timing edits add to
+16 vocal clips in the arrange view. Times depend on the machine and the build, so the test
 is registered only in a Release build (`ui_paint_time`, label `perf`) and never in
 CI:
 
@@ -75,6 +77,7 @@ CI:
 | A hover's repaint | ≤ 1.5 ms | Amp 0.5 ms |
 | A frame's repaint | ≤ 6 ms | Patina 3.5 ms (six live windows) |
 | A playhead frame (arrange view, piano roll) | ≤ 1 ms | 0.01 ms |
+| Retimed clips against the same clips unedited | ≤ 1.25× + 1 ms | the same (19.4 ms each: 16 full-width waveforms, over the full-paint budget with or without edits) |
 
 ## 3. Frame benchmarks (`scripts/perf.ps1`)
 

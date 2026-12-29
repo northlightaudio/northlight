@@ -121,6 +121,7 @@ const Definition definitions[Icons::count] = {
      "M1.5 8 C2.5 5 3.5 5 4.5 8 C5.5 11 6.5 11 7.5 8 C8.5 5 9.5 5 10.5 8 C11.5 11 12.5 11 13.5 8",
      false},
     {"breathTool", "M2 6 H9.5 A2 2 0 1 0 7.5 4 M2 9.5 H12 A2 2 0 1 1 10 11.5 M2 13 H6", false},
+    {"timeTool", "M4.5 3 H11.5 V6 H4.5 Z M2 11 H14 M4 9 L2 11 L4 13 M12 9 L14 11 L12 13", false},
     // Track kinds (instrument channels use "instrument", folders "folder").
     {"trackAudio", "M1.5 8 H3.5 L5 5 L6.5 11 L8 3 L9.5 13 L11 6 L12.5 8 H14.5", false},
     {"trackMidi", "M6 9.25 A2.25 2.25 0 1 1 5.99 9.25 Z M8.25 11.5 V2.5 C9 4.5 12.5 4.5 12.5 7.5", false},

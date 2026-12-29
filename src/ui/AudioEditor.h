@@ -10,6 +10,7 @@
 #include "engine/pitch/VocalService.h"
 #include "ui/Icons.h"
 #include "ui/Theme.h"
+#include "ui/audioeditor/TimeEditing.h"
 #include "ui/components/SegmentedControl.h"
 #include "ui/timeline/TimelineViewport.h"
 
@@ -18,6 +19,7 @@
 #include <array>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -47,11 +49,14 @@ namespace northlight::ui
 //   Drift    drag up or down to keep more or less of the slow drift
 //   Vibrato  drag up or down to deepen or flatten the vibrato
 //   Breath   click a segment in the lane to mute or unmute it
-// Keys: 1-5 tools, Up/Down move the selection a semitone (Shift: 10 cents),
-// Left/Right select the previous or next note (Shift extends), M mutes, Ctrl+A
-// selects all, Esc clears. The toolbar has Correct (to the key, which the sheet
-// confirms, with live preview), Breaths (mute or reduce them all), the key, link,
-// follow the playhead and audition (on by default, as the piano roll's).
+//   Time     drag a note sideways to move the selection in time, its edge to stretch
+//            it (both snap to the arrange view's grid; Alt does not), double-click as
+//            with Pitch (screens/timing-edits.md)
+// Keys: 1-6 tools, Up/Down move the selection a semitone (Shift: 10 cents), Alt+Left/
+// Right move it 10 ms (with Shift, 1 ms), Left/Right select the previous or next note (Shift extends), M
+// mutes, Ctrl+A selects all, Esc clears. The toolbar has Correct (to the key, which the sheet confirms, with
+// live preview), Breaths (mute or reduce them all), the key, link, follow the playhead and audition (on by
+// default, as the piano roll's).
 //
 // Wheel: scrolls the pitches in pitch mode (time in wave mode, which has nothing
 // to scroll up and down); Shift+wheel scrolls time; Ctrl+wheel zooms time at the
@@ -110,6 +115,7 @@ public:
         drift,
         vibrato,
         breath,
+        time,
     };
     void setTool(Tool tool);
     Tool tool() const noexcept { return tool_; }
@@ -136,6 +142,11 @@ public:
     core::MusicalKey detectedKey() const;
     void setBreaths(float gainDb, bool muted);
     void selectAll();
+    // The arrange view's snap and grid (a SnapGrids.h code), which the Time tool follows.
+    void setSnap(bool on, int division);
+    // The selected notes' starts to the nearest grid lines; or their timing as recorded.
+    void snapSelectionToGrid();
+    void resetSelectionTiming();
     const std::vector<core::Id>& selection() const noexcept { return selection_; }
     // The analysis shown (null until it is ready).
     const engine::pitch::PitchAnalysis* analysis() const noexcept { return analysis_.get(); }
@@ -168,6 +179,8 @@ private:
         transition,
         drift,
         vibrato,
+        timeMove,
+        timeEdge,
         gain,
         fadeIn,
         fadeOut,
@@ -185,6 +198,7 @@ private:
     juce::Colour trackColour() const;
     // What is drawn and edited: the model's edit, or the drag's preview of it.
     const core::VocalEdit& shownEdit() const noexcept;
+    void refreshTiming(); // timing_ of what is shown
     void refreshCurves();
     void ensureEdit();
     void emit(core::VocalEdit edit, const std::string& name);
@@ -207,6 +221,9 @@ private:
     core::SamplePosition recordedForX(float x) const noexcept;
     core::VocalRange playedRange(const core::VocalNote& note) const noexcept;
     bool plays(const core::AudioClip& clip, const core::VocalNote& note) const noexcept;
+    // Between the clip's source, in played time, and the timeline.
+    core::SamplePosition toTimeline(const core::AudioClip& clip, core::SamplePosition source) const noexcept;
+    core::SamplePosition toSource(const core::AudioClip& clip, core::SamplePosition timeline) const noexcept;
     float xForSource(double source) const noexcept;
     core::SamplePosition sourceForX(float x) const noexcept;
     float yForCents(float cents) const noexcept;
@@ -219,6 +236,10 @@ private:
     const core::VocalSegment* segmentAt(juce::Point<int> p) const;
     // A join between two notes near x (the left note), or null.
     const core::VocalNote* joinAt(juce::Point<int> p) const;
+    // The note edge (or join) the Time tool would drag from here.
+    std::optional<timeedit::Edge> edgeAt(juce::Point<int> p) const;
+    void dragTime(const core::AudioClip& clip, int dx, bool free);
+    juce::String timeTip(const core::AudioClip& clip, const core::VocalNote& note) const;
     bool isSelected(core::Id id) const noexcept;
     float levelAt(core::SamplePosition recorded) const noexcept;
 
@@ -227,6 +248,9 @@ private:
     void paintWave(juce::Graphics& g);
     void paintPitch(juce::Graphics& g);
     void paintNote(juce::Graphics& g, const core::VocalNote& note, juce::Colour colour);
+    // A note's shape: as thick as it is loud, where it plays or where it was recorded.
+    juce::Path blobOf(const core::VocalNote& note, bool asRecorded) const;
+    void paintTimeEdges(juce::Graphics& g); // the lit edges and the snap line
     void paintLane(juce::Graphics& g);
     void paintInfo(juce::Graphics& g);
     void drawTooltip(juce::Graphics& g, const juce::String& text, juce::Point<int> at);
@@ -246,6 +270,7 @@ private:
     void showCorrectSheet();
     void refreshToolbar();
     void nudgeSelection(float cents);
+    void nudgeSelectionTime(double milliseconds);
     void toggleMuteSelection();
 
     const Theme& theme_;
@@ -253,7 +278,7 @@ private:
     engine::VocalService& vocal_;
     const core::Project* project_ = nullptr;
     core::TempoMap tempoMap_;  // the project's, rebuilt by setClip (every project change)
-    core::VocalTiming timing_; // the clip's, rebuilt by setClip too
+    core::VocalTiming timing_; // the clip's (or a drag's preview of it), rebuilt by setClip too
     core::Id trackId_ = core::invalidId, clipId_ = core::invalidId;
     Mode mode_ = Mode::wave;
     Tool tool_ = Tool::pitch;
@@ -279,9 +304,9 @@ private:
     // The toolbar.
     SegmentedControl modes_{theme_};
     // The pitch tools as icon buttons, as the arrange view's and the piano roll's
-    // (keys 1 to 5); shown in pitch mode.
-    IconButton pitchTool_, splitTool_, driftTool_, vibratoTool_, breathTool_;
-    std::array<IconButton*, 5> toolButtons() noexcept;
+    // (keys 1 to 6); shown in pitch mode.
+    IconButton pitchTool_, splitTool_, driftTool_, vibratoTool_, breathTool_, timeTool_;
+    std::array<IconButton*, 6> toolButtons() noexcept;
     // Pitch edits play on any clip (a stretched one stretches the edited voice):
     // pitch mode edits whenever there is a clip.
     bool pitchEditable() const noexcept;
@@ -299,6 +324,11 @@ private:
     core::VocalEdit preview_;  // the edit the drag would make
     bool previewing_ = false;
     juce::String dragTip_;
+    timeedit::Edge dragEdge_;                      // the edge a time drag moves
+    bool dragAtLimit_ = false;                     // ... or the move, has gone as far as it can
+    std::optional<core::SamplePosition> snapLine_; // where a time drag snapped, in played source
+    bool snap_ = true;
+    int snapDivision_ = 0;
     juce::Rectangle<int> lasso_;
     float dragGainDb_ = 0.0f;
     core::SamplePosition dragFade_ = 0;
@@ -306,8 +336,9 @@ private:
     core::SamplePosition panScroll_ = 0;
     float panTop_ = 0.0f;
     core::Id hoverNote_ = core::invalidId;
-    core::Id hoverJoin_ = core::invalidId; // the left note of the join under the pointer
-    std::vector<core::Id> flagged_;        // notes the last correction left alone (too far off)
+    core::Id hoverJoin_ = core::invalidId;    // the left note of the join under the pointer
+    std::optional<timeedit::Edge> hoverEdge_; // the Time tool's edge under the pointer
+    std::vector<core::Id> flagged_;           // notes the last correction left alone (too far off)
     int ticks_ = 0;
 };
 

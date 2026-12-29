@@ -761,10 +761,10 @@ private:
         tracks_.setSelection(&selection_);
         tracks_.onEditModesChanged = [this]
         {
-            arrangeModes_ = {tracks_.snapEnabled(), tracks_.rippleEnabled(), tracks_.snapGridName()};
+            readArrangeModes();
             refreshHeader();
         };
-        arrangeModes_ = {tracks_.snapEnabled(), tracks_.rippleEnabled(), tracks_.snapGridName()};
+        readArrangeModes();
         tracks_.onTrackSelected = [this](core::Id id) { select(id); };
         tracks_.onSelectionChanged = [this]
         {
@@ -1844,6 +1844,12 @@ private:
             juce::PopupMenu::Options().withTargetComponent(&header_).withMinimumWidth(220));
     }
 
+    void readArrangeModes()
+    {
+        arrangeModes_ = {tracks_.snapEnabled(), tracks_.rippleEnabled(), tracks_.snapGridName()};
+        audioEditor_.setSnap(tracks_.snapEnabled(), tracks_.snapGrid());
+    }
+
     void snapMenu()
     {
         juce::Component::SafePointer<Content> safe(this);
@@ -2462,6 +2468,16 @@ void MainWindow::zoomAudioEditor(double samplesPerPixel, double secondsIntoClip)
 {
     if (auto* content = content_)
         content->audioEditor_.zoomTo(samplesPerPixel, secondsIntoClip);
+}
+
+void MainWindow::setAudioEditorTool(int tool, bool selectNotes)
+{
+    if (auto* content = content_)
+    {
+        content->audioEditor_.setTool(static_cast<ui::AudioEditor::Tool>(tool));
+        if (selectNotes)
+            content->audioEditor_.selectAll();
+    }
 }
 
 void MainWindow::selectClip(core::Id trackId, core::Id clipId)

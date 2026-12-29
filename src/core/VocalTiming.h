@@ -69,6 +69,8 @@ struct Gap
 // The gap before note `next` (0 .. the number of notes: the last is after every note).
 // The notes either side of a gap that is not flexible are linked.
 Gap gapBefore(const VocalEdit& edit, std::size_t next, double sampleRate) noexcept;
+// Whether note `next` and the one before it are both there and linked.
+bool linkedBefore(const VocalEdit& edit, std::size_t next, double sampleRate) noexcept;
 } // namespace vocaltiming
 
 // Converts between recorded and played time: continuous, increasing, and exact in whole

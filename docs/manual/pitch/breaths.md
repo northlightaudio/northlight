@@ -62,7 +62,9 @@ clicks.
 The analysis can mistake a breath for a consonant, or a soft consonant for a breath.
 Right-click the block in the lane and choose what it really is: **It is a breath**,
 **It is a consonant** or **It is silence**. The **Breaths** menu then includes it, or
-leaves it out, from then on.
+leaves it out, from then on. The kind also matters to the
+[Time tool](timing.md#where-the-time-comes-from): silence and breaths can give time, and
+consonants keep their length.
 
 Consonants are best left at their recorded level: they carry the words, and turning
 them down makes a vocal hard to follow. To soften harsh "s" sounds across a whole

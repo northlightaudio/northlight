@@ -1,7 +1,6 @@
 # 15. Vocal timing edits
 
-**Status: in progress.** Steps 1 to 5 of [Build order](#build-order) are done; nothing a
-user can reach yet. Extends [pitch-editing.md](pitch-editing.md).
+**Status: done.** Every step of [Build order](#build-order) is built. Extends [pitch-editing.md](pitch-editing.md).
 
 Moving and stretching the notes of a vocal in time, inside pitch mode: pull a late
 word onto the beat, hold a last note longer, shorten one that hangs over. The
@@ -210,8 +209,7 @@ as recorded.
 ## The Time tool
 
 The sixth tool button in pitch mode, after Breath, key 6, so keys 1 to 5 keep their
-meaning. Its icon is a note between left and right arrows, the Pitch tool's turned on
-its side. Its tooltip: "Time: drag a note to move it, its edge to stretch it (6)".
+meaning. Its icon is a note over an arrow that points left and right. Its tooltip: "Time: drag a note to move it, its edge to stretch it (6)".
 
 | Gesture | Result | Undo step |
 |---|---|---|
@@ -247,7 +245,8 @@ singers place words.
 
 - **Alt+Left / Alt+Right** move the selected notes 10 ms (with Shift, 1 ms), with any
   tool. This matches Up / Down for pitch.
-- The note menu gains **Snap start to grid** and **Reset timing**. Each acts on the
+- The note menu gains **Snap start to grid** (with several notes, each to its own
+  line; notes that are linked stretch or shrink to meet) and **Reset timing**. Each acts on the
   selection and is one undo step. Reset timing also returns the edges linked to it. Where
   a neighbour that stays moved is in the way, it goes back as far as the limits allow.
 - The existing pitch reset leaves timing alone.
@@ -257,8 +256,12 @@ singers place words.
 The Vocal note card gains two typeable fields:
 
 - **Moved** (ms, "+35 ms"): how far the start is from where it was recorded.
-- **Length** (%, "118%", with the length in ms in the tooltip): typing keeps the
-  start and moves the end.
+- **Length** (%, "118%", with the length in ms in the tooltip): the whole note against
+  its recorded length. Typing keeps the start and moves the end.
+
+With several notes, both follow the card's rule: Moved moves them all by the same
+amount, and Length sets each to the same percentage. Milliseconds here, in the tooltip
+and for the keys are as heard, so on a stretched clip they include its stretch.
 
 A value beyond a limit is set to the limit.
 
@@ -267,8 +270,8 @@ A value beyond a limit is set to the limit.
 | State | Look |
 |---|---|
 | Hover, body | Left/right resize cursor on the body; the note's normal hover |
-| Hover, edge | A 2 px `accent` bar on that edge, the height of the note. Linked edges light together |
-| Dragging | The note and everything it stretches preview live, waveform included. The tooltip gives the move and the new position ("+35 ms · 3.2.1") or the length ("Length 118%") |
+| Hover, edge | A 2 px `textPrimary` bar on that edge, 3 px taller than the note each way (the notes themselves are `accent`, so an `accent` bar would not show). Linked edges light together |
+| Dragging | The note and everything it stretches preview live. The tooltip gives how far the note now is from where it was recorded, and its new start ("+35 ms · 3.2.000") or the length ("Length 118%") |
 | At a limit | The edge stops and its bar turns `warning`. The tooltip says why: "Shortest", "Longest" or "No room" |
 | Retimed note | An outline in `textTertiary` at 1 px marks the recorded position, drawn with the Time tool only |
 | Past the clip's edge | Allowed; the part outside dims as today and does not play. The tooltip adds "past the clip's end" (or "start") |
@@ -288,7 +291,7 @@ Reduce motion needs nothing here: no part of this animates.
 | The retiming stage, silences, breaths, span planning | `src/engine/pitch/VocalRender.*` |
 | Stretching a run at a rate that follows the map | `src/engine/Stretch.*`, beside `stretchAudio`, so the library stays in one place |
 | Swapping a whole set of spans | `VocalService::sourceFor` |
-| Gesture rules: edges, snapping | `src/ui/audioeditor/PitchEditing.*`, tested without the editor |
+| Gesture rules: edges, snapping | `src/ui/audioeditor/TimeEditing.*`, tested without the editor |
 
 Waveform painting looks the map up once per column, so the map is a sorted list of
 points walked forwards, not searched per column. It is built when the edit changes,
@@ -305,10 +308,11 @@ not while painting.
 4. **The other readers. Done.** `--retime-vocal` retimes a clip for captures.
 5. **Breaths that give time. Done**, with a third listen
    (`northlight_retime_listen --breaths`) to choose how.
-6. The Time tool, keys, menu, Inspector and manual page.
+6. **The Time tool, keys, menu, Inspector and manual page. Done.**
+   `--audio-editor-tool 6` picks the tool for captures.
 
-Steps 2 to 5 change nothing a user can reach, so the tool appears only when what it
-does is also drawn and bounced correctly.
+Steps 2 to 5 changed nothing a user could reach, so the tool appeared only when what it
+does was also drawn and bounced correctly.
 
 ## Acceptance
 

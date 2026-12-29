@@ -86,6 +86,7 @@ enum class Icon
     driftTool,      // a slow wander settling into a straight line
     vibratoTool,    // a quick wave
     breathTool,     // a breath of wind
+    timeTool,       // a note with an arrow left and right
     trackAudio,     // track kinds (ui/TrackIcon.h): a waveform
     trackMidi,      // an eighth note
     trackAux,       // an output jack with an arrow: an instrument's extra output

@@ -98,6 +98,11 @@ Gap gapBefore(const VocalEdit& edit, std::size_t next, double sampleRate) noexce
     return gap;
 }
 
+bool linkedBefore(const VocalEdit& edit, std::size_t next, double sampleRate) noexcept
+{
+    return next > 0 && next < edit.notes.size() && !gapBefore(edit, next, sampleRate).flexible();
+}
+
 } // namespace vocaltiming
 
 VocalTiming::VocalTiming(const VocalEdit& edit, double sampleRate)

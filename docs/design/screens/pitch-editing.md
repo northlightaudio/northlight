@@ -156,12 +156,13 @@ undoable command, and any note can be adjusted afterwards.
   - notes drawn as blobs shaped by their loudness;
   - the original pitch curve faint, the edited curve bright.
 - **Tools:** icon buttons as in the arrange view's corner and the piano roll (the
-  current one lit, keys 1 to 5; with the editor focused, Up and Down move the
+  current one lit, keys 1 to 6; with the editor focused, Up and Down move the
   selected notes a semitone (Shift: 10 cents), M mutes them, Ctrl+A selects every
   note and Esc clears), after the Wave/Pitch switch, shown in pitch mode:
   pitch (a note between arrows), split (the scissors, which are also its cursor over
   a note), drift (a wander settling flat), vibrato (a quick wave), breath (a breath
-  of wind). Each tooltip names what a drag or click does.
+  of wind), time (a note over a sideways arrow, [timing-edits.md](timing-edits.md)).
+  Each tooltip names what a drag or click does.
   - **Pitch:** drag vertically to snap to semitones; Alt moves in free cents.
   - **Split and merge:** double-click splits a note where it is clicked; on a join,
     merges the two notes. Snapping a note to the nearest semitone is in its menu.
@@ -172,11 +173,11 @@ undoable command, and any note can be adjusted afterwards.
   roll's). The ruler and playhead link to the arrange view, as the piano roll's
   "Link zoom to arrange" does, and the follow toggle turns the page as the playhead
   plays, as the piano roll's does.
-- Keys: 1 to 5 the tools, Up/Down a semitone (Shift: 10 cents), Left/Right select the
+- Keys: 1 to 6 the tools, Up/Down a semitone (Shift: 10 cents), Left/Right select the
   previous or next note (Shift extends), M mutes, Ctrl+A, Esc.
 - The selected notes show in the Inspector as a Vocal note card: pitch as it plays
   (typed in cents, shown as the note and its offset), drift %, vibrato %, slide in
-  and slide out (the transition times, ms), gain and Mute, each typeable.
+  and slide out (the transition times, ms), moved (ms) and length (%), gain and Mute, each typeable.
 - Scrolling and zoom (interaction.md 10.2): in pitch mode the wheel scrolls the
   pitches and Shift+wheel scrolls time; wave mode has nothing to scroll up and down,
   so its wheel scrolls time too. Ctrl+wheel zooms around the pointer, smoothly, as in

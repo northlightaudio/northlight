@@ -3,11 +3,17 @@
 // (a hover, a live frame). Timed, so not run by default ([.painttime]); CTest
 // runs it as the "ui_paint_time" test (label perf) in a Release build only.
 
+#include "SyntheticSinger.h"
 #include "UiPerf.h"
 #include "audio/PeakStore.h"
 #include "core/Command.h"
+#include "engine/AudioSource.h"
 #include "engine/Meters.h"
+#include "engine/WavFile.h"
+#include "engine/pitch/VocalOps.h"
+#include "engine/pitch/VocalService.h"
 #include "ui/ArrangeView.h"
+#include "ui/AudioEditor.h"
 #include "ui/MixerView.h"
 #include "ui/PianoRoll.h"
 
@@ -17,6 +23,7 @@
 #include <chrono>
 #include <cstdio>
 #include <functional>
+#include <thread>
 
 using namespace northlight;
 using uiperf::CardUnderTest;
@@ -195,4 +202,100 @@ TEST_CASE("The arrange view and the piano roll paint within their time budgets",
     std::printf("%-22s %9.2f %9s %9.2f\n", "piano roll (400 notes)", rollFull, "", rollFrame);
     CHECK(rollFull <= 12.0);
     CHECK(rollFrame <= 1.0);
+}
+
+namespace
+{
+class MemoryLoader final : public engine::MediaLoader
+{
+public:
+    explicit MemoryLoader(const std::vector<float>& audio) : audio_(audio) {}
+    std::shared_ptr<engine::AudioSource> load(const std::string&, double sampleRate, std::string&) override
+    {
+        return std::make_shared<engine::MemoryAudioSource>(std::vector<std::vector<float>>{audio_},
+                                                           sampleRate);
+    }
+
+private:
+    const std::vector<float>& audio_;
+};
+} // namespace
+
+TEST_CASE("A retimed vocal paints within the time budgets", "[.painttime]")
+{
+    const juce::ScopedJuceInitialiser_GUI juceInit;
+    constexpr double rate = 48000.0;
+    northlight::testing::Singer singer(rate);
+    for (int i = 0; i < 60; ++i) // 30 s
+        singer.rest(0.15).vowel(0.35, i % 2 == 0 ? 220.0f : 262.0f, -12.0f);
+    const auto audio = singer.audio();
+    const auto length = static_cast<std::int64_t>(audio.size());
+    const juce::TemporaryFile file(".wav");
+    const auto path = file.getFile().getFullPathName().toStdString();
+    {
+        engine::WavWriter writer;
+        REQUIRE(writer.open(path, 1, rate));
+        const float* channels[] = {audio.data()};
+        REQUIRE(writer.write(channels, static_cast<int>(audio.size())));
+        REQUIRE(writer.close());
+    }
+    MemoryLoader loader(audio);
+    engine::VocalService vocal(loader, true);
+    const auto analysis = vocal.analysis(path, rate);
+    REQUIRE(analysis != nullptr);
+    auto edit = analysis->initialEdit();
+    REQUIRE(edit.notes.size() == 60);
+    for (std::size_t i = 0; i < edit.notes.size(); ++i)
+    {
+        edit.notes[i].id = static_cast<core::Id>(100 + i);
+        edit.notes[i].startShift = edit.notes[i].endShift = 1200; // 25 ms later
+    }
+
+    // Sixteen tracks of it in the arrange view, and one in the editor.
+    core::Project project;
+    for (int t = 0; t < 16; ++t)
+    {
+        core::Track track;
+        track.id = static_cast<core::Id>(1 + t);
+        core::AudioClip clip;
+        clip.id = static_cast<core::Id>(1000 + t);
+        clip.mediaPath = path;
+        clip.length = length;
+        clip.vocal = edit;
+        track.clips.push_back(clip);
+        project.tracks.push_back(track);
+    }
+    audio::PeakStore peaks;
+    const auto ready = [&] { return !peaks.viewFor(path, rate, 0, length, 1000.0).empty(); };
+    for (int i = 0; i < 1000 && !ready(); ++i)
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    REQUIRE(ready());
+
+    ui::ArrangeView arrange(peaks);
+    arrange.setSize(1400, 900);
+    arrange.setProject(&project);
+    const juce::RectangleList<int> view(arrange.getLocalBounds());
+    const double retimed = medianPaintMs(arrange, view, 31);
+    // Against the same clips as recorded: what following the edits adds.
+    auto plain = project;
+    for (auto& track : plain.tracks)
+        track.clips[0].vocal = {};
+    arrange.setProject(&plain);
+    const double recorded = medianPaintMs(arrange, view, 31);
+    std::printf("%-22s %9.2f   (as recorded %.2f)\n", "arrange (16 retimed)", retimed, recorded);
+    CHECK(retimed <= 1.25 * recorded + 1.0);
+
+    ui::AudioEditor editor(peaks, vocal);
+    editor.setSize(1200, 500);
+    editor.setClip(&project, 1, 1000);
+    editor.setMode(ui::AudioEditor::Mode::pitch);
+    REQUIRE(editor.analysis() != nullptr);
+    const juce::RectangleList<int> whole(editor.getLocalBounds());
+    const double pitchFull = medianPaintMs(editor, whole, 15);
+    editor.setTool(ui::AudioEditor::Tool::time);
+    const double timeFull = medianPaintMs(editor, whole, 15);
+    std::printf(
+        "%-22s %9.2f\n%-22s %9.2f\n", "editor (60 notes)", pitchFull, "  with the Time tool", timeFull);
+    CHECK(pitchFull <= 12.0);
+    CHECK(timeFull <= 12.0);
 }

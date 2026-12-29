@@ -13,6 +13,8 @@
 #include "engine/pitch/VocalService.h"
 #include "ui/ArrangeView.h"
 #include "ui/AudioEditor.h"
+#include "ui/components/NumericField.h"
+#include "ui/panels/InspectorPanel.h"
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -145,12 +147,12 @@ int differentPixels(const juce::Image& a, const juce::Image& b)
     return count;
 }
 
-juce::MouseEvent mouse(juce::Component& c, juce::Point<int> at, juce::Point<int> down)
+juce::MouseEvent mouse(juce::Component& c, juce::Point<int> at, juce::Point<int> down, int modifiers = 0)
 {
     const auto now = juce::Time::getCurrentTime();
     return juce::MouseEvent(juce::Desktop::getInstance().getMainMouseSource(),
                             at.toFloat(),
-                            juce::ModifierKeys(juce::ModifierKeys::leftButtonModifier),
+                            juce::ModifierKeys(juce::ModifierKeys::leftButtonModifier | modifiers),
                             1.0f,
                             0.0f,
                             0.0f,
@@ -295,6 +297,254 @@ TEST_CASE("The audio editor finds and plays a retimed note where it plays", "[ui
         editor.mouseDown(mouse(editor, {xOf(middle + late), y}, {xOf(middle + late), y}));
     REQUIRE(split.notes.size() == 3);
     CHECK(std::abs(split.notes[1].end - middle) < 1000);
+}
+
+namespace
+{
+// The audio editor with the Time tool over the two words, its edits applied to the clip.
+struct TimeTool : Words
+{
+    TimeTool()
+    {
+        project = Words::project("voice", editOf(vocal, "voice"));
+        recorded = edit();
+        editor.setSize(1000, 500);
+        editor.onEdit = [this](std::vector<std::unique_ptr<core::Command>> commands, const std::string& name)
+        {
+            for (auto& c : commands)
+                c->apply(project);
+            names.push_back(name);
+            editor.setClip(&project, 1, 2);
+        };
+        editor.setClip(&project, 1, 2);
+        editor.setMode(ui::AudioEditor::Mode::pitch);
+        editor.setTool(ui::AudioEditor::Tool::time);
+        editor.setSnap(false, 4);
+        REQUIRE(editor.analysis() != nullptr);
+    }
+    core::AudioClip& clip() { return project.tracks[0].clips[0]; }
+    core::VocalEdit& edit() { return clip().vocal; }
+    int xOf(core::SamplePosition source) const
+    {
+        return ui::AudioEditor::keyboardWidth +
+               static_cast<int>(std::lround((static_cast<double>(source) - editor.firstVisibleSource()) /
+                                            editor.sourceSamplesPerPixel()));
+    }
+    // A row the note can be clicked on, where its middle plays.
+    int rowOf(size_t index)
+    {
+        const auto n = edit().notes[index];
+        const auto x = xOf((n.start + n.startShift + n.end + n.endShift) / 2);
+        int row = 0;
+        for (int y = 70; y < 420 && row == 0; y += 4)
+        {
+            press(juce::KeyPress(juce::KeyPress::escapeKey));
+            editor.mouseDown(mouse(editor, {x, y}, {x, y}));
+            editor.mouseUp(mouse(editor, {x, y}, {x, y}));
+            if (editor.selection() == std::vector<core::Id>{n.id})
+                row = y;
+        }
+        REQUIRE(row > 0);
+        return row;
+    }
+    void drag(juce::Point<int> from, int dx, int dy = 0, int modifiers = 0, bool release = true)
+    {
+        const auto to = from.translated(dx, dy);
+        editor.mouseDown(mouse(editor, from, from, modifiers));
+        editor.mouseDrag(mouse(editor, to, from, modifiers));
+        if (release)
+            editor.mouseUp(mouse(editor, to, from, modifiers));
+    }
+    bool press(const juce::KeyPress& key) { return editor.keyPressed(key); }
+    core::SamplePosition pixels(int count) const
+    {
+        return static_cast<core::SamplePosition>(std::llround(count * editor.sourceSamplesPerPixel()));
+    }
+
+    const juce::ScopedJuceInitialiser_GUI juceInit;
+    Loader loader{audio};
+    engine::VocalService vocal{loader, true};
+    audio::PeakStore peaks;
+    core::Project project;
+    core::VocalEdit recorded;
+    std::vector<std::string> names;
+    ui::AudioEditor editor{peaks, vocal};
+};
+} // namespace
+
+TEST_CASE_METHOD(TimeTool,
+                 "The Time tool moves a note and stretches its edges",
+                 "[ui][audioeditor][vocaltiming]")
+{
+    const int y = rowOf(1);
+    const auto note = edit().notes[1];
+    const int middle = xOf((note.start + note.end) / 2);
+
+    SECTION("by its body, and never in pitch")
+    {
+        drag({middle, y}, 20, -60);
+        CHECK(names == std::vector<std::string>{"Move timing"});
+        CHECK(edit().notes[1].startShift == pixels(20));
+        CHECK(edit().notes[1].endShift == pixels(20));
+        CHECK(edit().notes[1].target == note.target);
+        CHECK_FALSE(edit().notes[0].isRetimed());
+    }
+    SECTION("by its end, whatever is selected")
+    {
+        editor.selectAll();
+        drag({xOf(note.end) - 2, y}, 30);
+        CHECK(names == std::vector<std::string>{"Stretch note"});
+        CHECK(edit().notes[1].startShift == 0);
+        CHECK(edit().notes[1].endShift == pixels(30));
+        CHECK_FALSE(edit().notes[0].isRetimed());
+        CHECK(editor.selection().size() == 2);
+    }
+    SECTION("by its start")
+    {
+        drag({xOf(note.start) + 2, y}, -30);
+        CHECK(edit().notes[1].startShift == -pixels(30));
+        CHECK(edit().notes[1].endShift == 0);
+    }
+    SECTION("all the selected ones together")
+    {
+        editor.selectAll();
+        drag({middle, y}, 15);
+        CHECK(edit().notes[0].startShift == pixels(15));
+        CHECK(edit().notes[1].endShift == pixels(15));
+    }
+    SECTION("as far as its limits")
+    {
+        drag({xOf(note.end) - 2, y}, 900);
+        const auto length = core::vocaltiming::middleOf(recorded, 1, rate).length();
+        CHECK(edit().notes[1].endShift == length);
+    }
+    SECTION("and a click changes nothing")
+    {
+        drag({middle, y}, 0);
+        drag({middle, y}, 2);
+        CHECK(names.empty());
+        CHECK(editor.selection() == std::vector<core::Id>{102});
+    }
+    SECTION("showing where it would play while the drag lasts")
+    {
+        const auto before = editor.createComponentSnapshot(editor.getLocalBounds());
+        drag({middle, y}, 40, 0, 0, false);
+        CHECK(names.empty());
+        CHECK(differentPixels(before, editor.createComponentSnapshot(editor.getLocalBounds())) > 100);
+        editor.onEdit = nullptr; // nothing takes the edit: the view goes back
+        editor.mouseUp(mouse(editor, {middle + 40, y}, {middle, y}));
+        editor.mouseExit(mouse(editor, {middle, y}, {middle, y}));
+        CHECK(differentPixels(before, editor.createComponentSnapshot(editor.getLocalBounds())) == 0);
+    }
+}
+
+TEST_CASE_METHOD(TimeTool, "The Time tool snaps to the arrange view's grid", "[ui][audioeditor][vocaltiming]")
+{
+    // The clip starts off the grid and plays at 1.25 times its length: the note's start
+    // must land on the beat of the song, not of the clip.
+    clip().start = 5000;
+    clip().stretch = 1.25;
+    clip().length = clip().length * 5 / 4;
+    project.tempoBpm = 120.0;
+    editor.setClip(&project, 1, 2);
+    editor.setSnap(true, 4);
+    const int y = rowOf(1);
+    const auto note = edit().notes[1];
+    const auto plays = [&](core::SamplePosition source)
+    { return 5000.0 + static_cast<double>(source) * 1.25; };
+    const double beat = 24000.0;
+    const double line = std::round(plays(note.start) / beat) * beat;
+    const int dx =
+        static_cast<int>(std::lround((line - plays(note.start)) / 1.25 / editor.sourceSamplesPerPixel()));
+    const juce::Point<int> body(xOf((note.start + note.end) / 2), y);
+
+    drag(body, dx + (dx >= 0 ? 3 : -3)); // 3 px past it
+    CHECK(std::abs(plays(note.start + edit().notes[1].startShift) - line) <= 1.0);
+
+    edit() = recorded;
+    editor.setClip(&project, 1, 2);
+    const int free = dx + (dx >= 0 ? 4 : -4);
+    drag(body, free, 0, juce::ModifierKeys::altModifier);
+    CHECK(edit().notes[1].startShift == pixels(free));
+
+    // The menu's Snap, from anywhere, and back.
+    edit() = recorded;
+    editor.setClip(&project, 1, 2);
+    editor.snapSelectionToGrid();
+    CHECK(names.back() == "Snap timing");
+    CHECK(std::abs(plays(note.start + edit().notes[1].startShift) - line) <= 1.0);
+    editor.resetSelectionTiming();
+    CHECK(names.back() == "Reset timing");
+    CHECK(edit() == recorded);
+}
+
+TEST_CASE_METHOD(TimeTool,
+                 "Alt+Left and Alt+Right move the selected notes in time",
+                 "[ui][audioeditor][vocaltiming]")
+{
+    using KP = juce::KeyPress;
+    using M = juce::ModifierKeys;
+    CHECK(press(KP('1')));
+    CHECK(editor.tool() == ui::AudioEditor::Tool::pitch);
+    rowOf(1);
+    CHECK(press(KP(KP::rightKey, M::altModifier, 0))); // with any tool
+    CHECK(edit().notes[1].startShift == 480);
+    CHECK(press(KP(KP::leftKey, M::altModifier | M::shiftModifier, 0)));
+    CHECK(edit().notes[1].startShift == 432);
+    // As heard: 10 ms of a clip at twice its length are 5 ms of its source.
+    clip().stretch = 2.0;
+    editor.setClip(&project, 1, 2);
+    CHECK(press(KP(KP::leftKey, M::altModifier, 0)));
+    CHECK(edit().notes[1].startShift == 192);
+    CHECK(press(KP('6')));
+    CHECK(editor.tool() == ui::AudioEditor::Tool::time);
+}
+
+TEST_CASE_METHOD(TimeTool,
+                 "The Inspector types a vocal note's move and length",
+                 "[ui][inspector][vocaltiming]")
+{
+    ui::InspectorPanel inspector(ui::Theme::dark());
+    inspector.setSize(300, 700);
+    inspector.onCommand = [&](std::unique_ptr<core::Command> c)
+    {
+        c->apply(project);
+        inspector.setProject(&project);
+    };
+    inspector.setProject(&project);
+    inspector.setVocalNotes(1, 2, {102});
+    const auto field = [&](const char* tooltip)
+    {
+        ui::NumericField* found = nullptr;
+        for (auto* child : inspector.getChildren())
+            if (auto* f = dynamic_cast<ui::NumericField*>(child))
+                if (f->isVisible() && f->getTooltip().startsWith(tooltip))
+                    found = f;
+        REQUIRE(found != nullptr);
+        return found;
+    };
+    auto& moved = *field("How much later");
+    auto& length = *field("The note's length");
+    CHECK(moved.value() == 0.0);
+    CHECK(length.value() == 100.0);
+    CHECK(moved.parse("+35") == 35.0);
+    CHECK(moved.parse(juce::String::fromUTF8("\xe2\x88\x92"
+                                             "20")) == -20.0);
+
+    moved.setValue(35.0, juce::sendNotification);
+    CHECK(edit().notes[1].startShift == 35 * 48);
+    CHECK(edit().notes[1].endShift == 35 * 48);
+    length.setValue(120.0, juce::sendNotification);
+    CHECK(edit().notes[1].startShift == 35 * 48);
+    CHECK(std::abs(edit().notes[1].endShift - 35 * 48 - edit().notes[1].length() / 5) <= 1);
+
+    // Past a limit: the limit, in the model and in the field, also a second time.
+    for (int i = 0; i < 2; ++i)
+    {
+        length.setValue(400.0, juce::sendNotification);
+        CHECK(length.value() < 200.0);
+        CHECK(length.value() > 120.0);
+    }
 }
 
 namespace

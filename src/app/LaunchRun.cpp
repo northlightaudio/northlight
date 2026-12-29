@@ -1298,6 +1298,17 @@ const std::vector<LaunchFlag<LaunchRun>>& LaunchRun::flags()
                  seconds = arg->text.getDoubleValue();
              r.window.zoomAudioEditor(samplesPerPixel, seconds);
          }},
+        {"--audio-editor-tool",
+         "<1..6> [select]",
+         1,
+         "once that clip's pitch is analysed, pick a pitch tool by its key (6 is Time), with every note "
+         "selected",
+         [](LaunchRun& r, Args& a)
+         {
+             const int tool = juce::jlimit(1, 6, static_cast<int>(a.number())) - 1;
+             const bool select = a.word("select");
+             r.whenVocalReady([&r, tool, select] { r.window.setAudioEditorTool(tool, select); }, 60);
+         }},
         {"--correct-pitch",
          "",
          0,

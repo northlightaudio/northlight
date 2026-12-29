@@ -12,9 +12,11 @@
 #include "ui/audioeditor/CorrectSheet.h"
 #include "ui/audioeditor/PitchEditing.h"
 #include "ui/audioeditor/PitchGrid.h"
+#include "ui/audioeditor/TimeEditing.h"
 #include "ui/components/Accessibility.h"
 #include "ui/components/DragTip.h"
 #include "ui/components/KeyMenu.h"
+#include "ui/timeline/GridLines.h"
 #include "ui/timeline/TimeGrid.h"
 #include "ui/timeline/WaveformPainter.h"
 
@@ -87,6 +89,7 @@ AudioEditor::AudioEditor(audio::PeakStore& peaks, engine::VocalService& vocal, c
       driftTool_(theme_, Icon::driftTool, "Drift: drag a note down to steady its slow drift  3"),
       vibratoTool_(theme_, Icon::vibratoTool, "Vibrato: drag a note down to flatten its vibrato  4"),
       breathTool_(theme_, Icon::breathTool, "Breath: click a breath to mute or unmute it  5"),
+      timeTool_(theme_, Icon::timeTool, "Time: drag a note to move it, its edge to stretch it  6"),
       link_(theme_, Icon::link, "Link zoom to the arrange view"),
       followButton_(theme_, Icon::followPlayhead, "Follow the playhead: turn the page as it plays"),
       auditionButton_(theme_, Icon::monitor, "Hear a note when it is clicked")
@@ -161,7 +164,9 @@ void AudioEditor::setClip(const core::Project* project, core::Id trackId, core::
     trackId_ = trackId;
     clipId_ = clipId;
     const auto* c = clip();
-    timing_ = c != nullptr ? core::VocalTiming(c->vocal, project->sampleRate) : core::VocalTiming();
+    if (!same)
+        previewing_ = false;
+    refreshTiming();
     if (c == nullptr)
     {
         selection_.clear();
@@ -360,12 +365,13 @@ void AudioEditor::setTool(Tool tool)
     const auto tools = toolButtons();
     for (size_t i = 0; i < tools.size(); ++i)
         showToggle(*tools[i], static_cast<Tool>(i) == tool_);
+    hoverEdge_.reset();
     repaint();
 }
 
-std::array<IconButton*, 5> AudioEditor::toolButtons() noexcept
+std::array<IconButton*, 6> AudioEditor::toolButtons() noexcept
 {
-    return {&pitchTool_, &splitTool_, &driftTool_, &vibratoTool_, &breathTool_};
+    return {&pitchTool_, &splitTool_, &driftTool_, &vibratoTool_, &breathTool_, &timeTool_};
 }
 
 const core::Track* AudioEditor::track() const noexcept
@@ -413,6 +419,11 @@ void AudioEditor::ensureEdit()
         return;
     editRequestedFor_ = clipId_;
     emit(analysis_->initialEdit(), "Analyse pitch");
+}
+
+void AudioEditor::refreshTiming()
+{
+    timing_ = clip() != nullptr ? core::VocalTiming(shownEdit(), project_->sampleRate) : core::VocalTiming();
 }
 
 void AudioEditor::refreshCurves()
@@ -515,6 +526,18 @@ TimelineViewport AudioEditor::timelineView(const core::AudioClip& clip) const no
     const auto first = clip.start + static_cast<core::SamplePosition>(std::llround(
                                         static_cast<double>(scroll_ - clip.sourceOffset) * clip.stretch));
     return {leftEdge(), first, samplesPerPixel_ * clip.stretch};
+}
+
+core::SamplePosition AudioEditor::toTimeline(const core::AudioClip& clip,
+                                             core::SamplePosition source) const noexcept
+{
+    return clip.start + std::llround(toTimelineSpan(clip, static_cast<double>(source - clip.sourceOffset)));
+}
+
+core::SamplePosition AudioEditor::toSource(const core::AudioClip& clip,
+                                           core::SamplePosition timeline) const noexcept
+{
+    return clip.sourceOffset + std::llround(toSourceSpan(clip, static_cast<double>(timeline - clip.start)));
 }
 
 float AudioEditor::xForSource(double source) const noexcept
@@ -735,6 +758,20 @@ const core::VocalNote* AudioEditor::joinAt(juce::Point<int> p) const
         static_cast<float>(semitoneHeight_));
 }
 
+std::optional<timeedit::Edge> AudioEditor::edgeAt(juce::Point<int> p) const
+{
+    if (const auto* note = noteAt(p))
+    {
+        const auto edge = timeedit::edgeAt(static_cast<float>(p.x),
+                                           xForRecorded(static_cast<double>(note->start)),
+                                           xForRecorded(static_cast<double>(note->end)));
+        return edge ? std::optional(timeedit::Edge{note->id, *edge}) : std::nullopt;
+    }
+    if (const auto* join = joinAt(p))
+        return timeedit::Edge{join->id, pitch::NoteEdge::end};
+    return std::nullopt;
+}
+
 // ----- painting -------------------------------------------------------------------------------
 
 juce::String AudioEditor::noteName(float cents)
@@ -898,6 +935,60 @@ void AudioEditor::paintWave(juce::Graphics& g)
     g.fillRect(fo - 4.0f, static_cast<float>(area.getY()) + 2.0f, 8.0f, 8.0f);
 }
 
+juce::Path AudioEditor::blobOf(const core::VocalNote& note, bool asRecorded) const
+{
+    const auto xOf = [&](core::SamplePosition recorded)
+    {
+        const auto at = static_cast<double>(recorded);
+        return asRecorded ? xForSource(at) : xForRecorded(at);
+    };
+    const float x0 = xOf(note.start), x1 = xOf(note.end), yc = yForCents(note.target);
+    juce::Path blob;
+    const float step = 2.0f;
+    std::vector<juce::Point<float>> top;
+    for (float x = x0; x <= x1; x += step)
+    {
+        const float level = levelAt(asRecorded ? sourceForX(x) : recordedForX(x));
+        top.emplace_back(x, yc - (1.5f + level * semitoneHeight_ * 0.75f));
+    }
+    top.emplace_back(x1, yc - 1.5f);
+    blob.startNewSubPath(x0, yc);
+    for (const auto& p : top)
+        blob.lineTo(p);
+    for (auto it = top.rbegin(); it != top.rend(); ++it)
+        blob.lineTo(it->x, 2.0f * yc - it->y);
+    blob.closeSubPath();
+    return blob;
+}
+
+void AudioEditor::paintTimeEdges(juce::Graphics& g)
+{
+    const auto& c = theme_.colours;
+    const auto* cl = clip();
+    if (cl == nullptr || tool_ != Tool::time)
+        return;
+    const auto grid = gridArea().toFloat();
+    if (snapLine_)
+    {
+        g.setColour(c.snapGuide);
+        g.fillRect(
+            std::round(xForSource(static_cast<double>(*snapLine_))), grid.getY(), 1.0f, grid.getHeight());
+    }
+    const bool dragging = drag_ == Drag::timeEdge && dragged_;
+    if (drag_ == Drag::timeMove || (!dragging && !hoverEdge_))
+        return;
+    const auto& edit = shownEdit();
+    g.setColour(dragging && dragAtLimit_ ? c.warning : c.textPrimary);
+    for (const auto& e : timeedit::edgesWith(edit, project_->sampleRate, dragging ? dragEdge_ : *hoverEdge_))
+        if (const auto* n = edit.findNote(e.note))
+        {
+            const bool start = e.edge == pitch::NoteEdge::start;
+            const float x = xForRecorded(static_cast<double>(start ? n->start : n->end));
+            const float half = 4.5f + semitoneHeight_ * 0.75f; // 3 px past the loudest note
+            g.fillRect(start ? x : x - 2.0f, yForCents(n->target) - half, 2.0f, 2.0f * half);
+        }
+}
+
 void AudioEditor::paintNote(juce::Graphics& g, const core::VocalNote& note, juce::Colour colour)
 {
     const auto& c = theme_.colours;
@@ -909,22 +1000,7 @@ void AudioEditor::paintNote(juce::Graphics& g, const core::VocalNote& note, juce
     const float yc = yForCents(note.target);
     if (yc < grid.getY() - semitoneHeight_ * 2 || yc > grid.getBottom() + semitoneHeight_ * 2)
         return;
-    // The blob: as thick as the note is loud.
-    juce::Path blob;
-    const float step = 2.0f;
-    std::vector<juce::Point<float>> top;
-    for (float x = x0; x <= x1; x += step)
-    {
-        const float level = levelAt(recordedForX(std::min(x, x1)));
-        top.emplace_back(x, yc - (1.5f + level * semitoneHeight_ * 0.75f));
-    }
-    top.emplace_back(x1, yc - 1.5f);
-    blob.startNewSubPath(x0, yc);
-    for (const auto& p : top)
-        blob.lineTo(p);
-    for (auto it = top.rbegin(); it != top.rend(); ++it)
-        blob.lineTo(it->x, 2.0f * yc - it->y);
-    blob.closeSubPath();
+    const auto blob = blobOf(note, false);
     const bool selected = isSelected(note.id);
     const bool flagged = std::find(flagged_.begin(), flagged_.end(), note.id) != flagged_.end();
     g.setColour(note.muted ? colour.withAlpha(0.15f) : colour.withAlpha(selected ? 0.95f : 0.7f));
@@ -1074,6 +1150,9 @@ void AudioEditor::paintInfo(juce::Graphics& g)
             case Tool::breath:
                 text = "Click a breath to mute or unmute it. Right-click for its gain and kind.";
                 break;
+            case Tool::time:
+                text = "Drag a note to move it, its edge to stretch it (Alt: no snap).";
+                break;
         }
     g.setColour(c.textSecondary);
     g.drawText(text, info.reduced(theme_.spacing.sm, 0), juce::Justification::centredLeft, true);
@@ -1142,6 +1221,16 @@ void AudioEditor::paintPitch(juce::Graphics& g)
     const auto colour = trackColour();
     const auto& edit = shownEdit();
     const auto painted = g.getClipBounds();
+    // The Time tool marks where a retimed note was recorded.
+    if (tool_ == Tool::time)
+        for (const auto& n : edit.notes)
+            if (n.isRetimed() &&
+                xForSource(static_cast<double>(n.end)) >= static_cast<float>(painted.getX()) &&
+                xForSource(static_cast<double>(n.start)) <= static_cast<float>(painted.getRight()))
+            {
+                g.setColour(c.textTertiary);
+                g.strokePath(blobOf(n, true), juce::PathStrokeType(1.0f));
+            }
     for (const auto& n : edit.notes)
     {
         // A note's blob, outline and label stay within a label's width of it.
@@ -1206,6 +1295,7 @@ void AudioEditor::paintPitch(juce::Graphics& g)
         g.fillRect(x0, y - 1.0f, x1 - x0, 2.0f);
         g.fillEllipse(x - 4.0f, y - 4.0f, 8.0f, 8.0f);
     }
+    paintTimeEdges(g);
     g.restoreState();
 
     if (drag_ == Drag::lasso)
@@ -1274,6 +1364,7 @@ void AudioEditor::mouseDown(const juce::MouseEvent& e)
     dragStart_ = dragPoint_ = e.getPosition();
     dragged_ = false;
     dragTip_.clear();
+    snapLine_.reset();
     if (e.mods.isMiddleButtonDown())
     {
         drag_ = Drag::pan;
@@ -1339,6 +1430,7 @@ void AudioEditor::mouseDown(const juce::MouseEvent& e)
         return;
     const auto* join = joinAt(e.getPosition());
     const auto* note = noteAt(e.getPosition());
+    const auto edge = tool_ == Tool::time ? edgeAt(e.getPosition()) : std::nullopt;
     if (e.mods.isPopupMenu())
     {
         if (note != nullptr)
@@ -1381,6 +1473,9 @@ void AudioEditor::mouseDown(const juce::MouseEvent& e)
             [[fallthrough]];
         case Tool::drift:
         case Tool::vibrato:
+        case Tool::time:
+            if (note == nullptr && edge) // a join, between its two notes' rows
+                note = join;
             if (note == nullptr)
             {
                 if (!e.mods.isShiftDown() && !e.mods.isCtrlDown())
@@ -1405,16 +1500,16 @@ void AudioEditor::mouseDown(const juce::MouseEvent& e)
             else if (!isSelected(note->id))
                 selection_ = {note->id};
             dragNote_ = note->id;
-            drag_ = tool_ == Tool::pitch ? Drag::pitch : tool_ == Tool::drift ? Drag::drift : Drag::vibrato;
+            drag_ = tool_ == Tool::pitch   ? Drag::pitch
+                    : tool_ == Tool::drift ? Drag::drift
+                    : tool_ == Tool::time  ? (edge ? Drag::timeEdge : Drag::timeMove)
+                                           : Drag::vibrato;
+            if (edge)
+                dragEdge_ = *edge;
             if (audition_ && onAudition)
             {
                 const auto played = playedRange(*note);
-                const auto onTimeline = [&](core::SamplePosition source)
-                {
-                    return cl->start + static_cast<core::SamplePosition>(std::llround(toTimelineSpan(
-                                           *cl, static_cast<double>(source - cl->sourceOffset))));
-                };
-                onAudition(onTimeline(played.start), onTimeline(played.end));
+                onAudition(toTimeline(*cl, played.start), toTimeline(*cl, played.end));
             }
             repaint();
             return;
@@ -1541,10 +1636,77 @@ void AudioEditor::mouseDrag(const juce::MouseEvent& e)
             dragTip_ = (drift ? "Drift " : "Vibrato ") + percent(rounded);
             break;
         }
+        case Drag::timeMove:
+        case Drag::timeEdge:
+            dragTime(*cl, dx, e.mods.isAltDown());
+            break;
         case Drag::none:
             break;
     }
     repaint();
+}
+
+// A drag of the Time tool: the note's start (a move) or the edge under the pointer lands
+// `dx` pixels from where it was, or on the grid line near there.
+void AudioEditor::dragTime(const core::AudioClip& cl, int dx, bool free)
+{
+    const double rate = project_->sampleRate;
+    const bool move = drag_ == Drag::timeMove;
+    const auto* dragged = dragBase_.findNote(move ? dragNote_ : dragEdge_.note);
+    if (dragged == nullptr || (move && !isSelected(dragNote_)))
+        return;
+    const bool atStart = move || dragEdge_.edge == pitch::NoteEdge::start;
+    const auto recorded = atStart ? dragged->start : dragged->end;
+    const auto shift = atStart ? dragged->startShift : dragged->endShift;
+    auto wanted = shift + static_cast<core::SamplePosition>(std::llround(dx * samplesPerPixel_));
+    bool onGrid = false;
+    if (snap_ && !free)
+        if (const auto line = timeedit::gridNear(tempoMap_,
+                                                 toTimeline(cl, recorded + wanted),
+                                                 snapDivision_,
+                                                 toTimelineSpan(cl, samplesPerPixel_)))
+        {
+            wanted = toSource(cl, *line) - recorded;
+            onGrid = true;
+        }
+    preview_ = dragBase_;
+    const auto got = move ? shift + pitch::moveNotes(preview_, rate, selection_, wanted - shift)
+                          : pitch::setNoteEdge(preview_, rate, dragEdge_.note, dragEdge_.edge, wanted);
+    previewing_ = true;
+    refreshTiming();
+    dragAtLimit_ = got != wanted;
+    snapLine_ = onGrid && !dragAtLimit_ ? std::optional(recorded + got) : std::nullopt;
+    dragTip_ = timeTip(cl, *preview_.findNote(dragged->id));
+}
+
+juce::String AudioEditor::timeTip(const core::AudioClip& cl, const core::VocalNote& note) const
+{
+    const auto dot = juce::String::fromUTF8(" \xc2\xb7 ");
+    const double rate = project_->sampleRate;
+    juce::String text;
+    if (drag_ == Drag::timeMove)
+    {
+        const auto at = tempoMap_.barsBeatsAt(
+            std::max<core::SamplePosition>(0, toTimeline(cl, note.start + note.startShift)));
+        text << timeedit::signedMs(toTimelineSpan(cl, static_cast<double>(note.startShift)) * 1000.0 / rate)
+             << dot << juce::String(at.bar) << "." << juce::String(at.beat) << "."
+             << juce::String(at.tick).paddedLeft('0', 3);
+        if (dragAtLimit_)
+            text << dot << "No room";
+    }
+    else
+    {
+        text << "Length "
+             << percent(static_cast<float>(note.length() + note.endShift - note.startShift) /
+                        static_cast<float>(std::max<core::SamplePosition>(1, note.length())));
+        if (dragAtLimit_)
+            text << dot << timeedit::limitText(preview_, rate, note.id);
+    }
+    if (static_cast<double>(note.end + note.endShift) > sourceEnd(cl))
+        text << dot << "past the clip's end";
+    else if (note.start + note.startShift < cl.sourceOffset)
+        text << dot << "past the clip's start";
+    return text;
 }
 
 void AudioEditor::mouseUp(const juce::MouseEvent&)
@@ -1596,10 +1758,22 @@ void AudioEditor::mouseUp(const juce::MouseEvent&)
                 if (previewing_ && preview_ != cl->vocal)
                     emit(preview_, "Set vibrato");
                 break;
+            case Drag::timeMove:
+                if (previewing_ && preview_ != cl->vocal)
+                    emit(preview_, "Move timing");
+                break;
+            case Drag::timeEdge:
+                if (previewing_ && preview_ != cl->vocal)
+                    emit(preview_, "Stretch note");
+                break;
             default:
                 break;
         }
     previewing_ = false;
+    dragAtLimit_ = false;
+    snapLine_.reset();
+    if (finished == Drag::timeMove || finished == Drag::timeEdge)
+        refreshTiming();
     if (mode_ == Mode::pitch)
         selectionChanged(); // clicks and lassos change it
     repaint();
@@ -1613,13 +1787,17 @@ void AudioEditor::mouseMove(const juce::MouseEvent& e)
     const auto* join = tool_ == Tool::pitch || tool_ == Tool::split ? joinAt(e.getPosition()) : nullptr;
     const auto hover = note != nullptr ? note->id : core::invalidId;
     const auto hoverJoin = join != nullptr ? join->id : core::invalidId;
-    if (hover != hoverNote_ || hoverJoin != hoverJoin_)
+    const auto hoverEdge = tool_ == Tool::time ? edgeAt(e.getPosition()) : std::nullopt;
+    if (hover != hoverNote_ || hoverJoin != hoverJoin_ || hoverEdge != hoverEdge_)
     {
+        hoverEdge_ = hoverEdge;
         hoverNote_ = hover;
         hoverJoin_ = hoverJoin;
         repaint();
     }
-    setMouseCursor(join != nullptr && tool_ == Tool::pitch   ? juce::MouseCursor::LeftRightResizeCursor
+    const bool sideways =
+        (join != nullptr && tool_ == Tool::pitch) || hoverEdge || (note != nullptr && tool_ == Tool::time);
+    setMouseCursor(sideways                                  ? juce::MouseCursor::LeftRightResizeCursor
                    : note != nullptr && tool_ == Tool::pitch ? juce::MouseCursor::UpDownResizeCursor
                    : tool_ == Tool::split && note != nullptr ? Icons::toolCursor(theme_, Icon::scissors)
                                                              : juce::MouseCursor::NormalCursor);
@@ -1627,8 +1805,9 @@ void AudioEditor::mouseMove(const juce::MouseEvent& e)
 
 void AudioEditor::mouseExit(const juce::MouseEvent&)
 {
-    if (hoverNote_ != core::invalidId || hoverJoin_ != core::invalidId)
+    if (hoverNote_ != core::invalidId || hoverJoin_ != core::invalidId || hoverEdge_)
     {
+        hoverEdge_.reset();
         hoverNote_ = hoverJoin_ = core::invalidId;
         repaint();
     }
@@ -1670,9 +1849,9 @@ void AudioEditor::mouseDoubleClick(const juce::MouseEvent& e)
         }
         return;
     }
-    // Pitch mode, the pitch tool (pitch-editing.md "Split and merge: double-click
+    // Pitch mode, the pitch and time tools (pitch-editing.md "Split and merge: double-click
     // splits"): a note splits where it is double-clicked; a join merges its notes.
-    if (analysis_ == nullptr || tool_ != Tool::pitch || !cl->vocal.active())
+    if (analysis_ == nullptr || (tool_ != Tool::pitch && tool_ != Tool::time) || !cl->vocal.active())
         return;
     auto next = cl->vocal;
     const auto* note = noteAt(e.getPosition());
@@ -1741,6 +1920,56 @@ void AudioEditor::nudgeSelection(float cents)
     emit(std::move(next), "Move pitch");
 }
 
+void AudioEditor::nudgeSelectionTime(double milliseconds)
+{
+    const auto* cl = clip();
+    if (cl == nullptr || selection_.empty())
+        return;
+    // As heard: a stretched clip's source runs at its stretch against the timeline.
+    const auto by = std::llround(toSourceSpan(*cl, milliseconds * project_->sampleRate / 1000.0));
+    auto next = cl->vocal;
+    if (pitch::moveNotes(next, project_->sampleRate, selection_, by) != 0)
+        emit(std::move(next), "Move timing");
+}
+
+void AudioEditor::setSnap(bool on, int division)
+{
+    snap_ = on;
+    snapDivision_ = division;
+}
+
+void AudioEditor::snapSelectionToGrid()
+{
+    const auto* cl = clip();
+    if (cl == nullptr || selection_.empty())
+        return;
+    auto next = cl->vocal;
+    timeedit::snapStarts(next,
+                         project_->sampleRate,
+                         selection_,
+                         [&](core::SamplePosition played)
+                         {
+                             return toSource(*cl,
+                                             snappedToGrid(tempoMap_,
+                                                           toTimeline(*cl, played),
+                                                           snapDivision_,
+                                                           toTimelineSpan(*cl, samplesPerPixel_)));
+                         });
+    if (next != cl->vocal)
+        emit(std::move(next), "Snap timing");
+}
+
+void AudioEditor::resetSelectionTiming()
+{
+    const auto* cl = clip();
+    if (cl == nullptr || selection_.empty())
+        return;
+    auto next = cl->vocal;
+    pitch::resetTiming(next, project_->sampleRate, selection_);
+    if (next != cl->vocal)
+        emit(std::move(next), "Reset timing");
+}
+
 void AudioEditor::toggleMuteSelection()
 {
     const auto* cl = clip();
@@ -1772,6 +2001,12 @@ bool AudioEditor::keyPressed(const juce::KeyPress& key)
     {
         const float step = mods.isShiftDown() ? 10.0f : 100.0f;
         nudgeSelection(code == juce::KeyPress::upKey ? step : -step);
+        return true;
+    }
+    if (Shortcuts::matches(Command::audioEditorNudgeTime, key))
+    {
+        const double step = mods.isShiftDown() ? 1.0 : 10.0;
+        nudgeSelectionTime(code == juce::KeyPress::leftKey ? -step : step);
         return true;
     }
     if (Shortcuts::matches(Command::audioEditorStepSelection, key))
@@ -1968,6 +2203,14 @@ void AudioEditor::showNoteMenu(const core::VocalNote& note)
     const bool many = selection_.size() > 1;
     menu.addItem(1, many ? "Snap the notes to semitones" : "Snap to the nearest semitone");
     menu.addItem(2, many ? "Reset the notes' pitch" : "Reset pitch, drift and vibrato");
+    menu.addItem(9, many ? "Snap starts to grid" : "Snap start to grid");
+    const auto* shown = clip();
+    menu.addItem(10,
+                 "Reset timing",
+                 shown != nullptr &&
+                     std::any_of(shown->vocal.notes.begin(),
+                                 shown->vocal.notes.end(),
+                                 [&](const auto& n) { return n.isRetimed() && isSelected(n.id); }));
     menu.addItem(3, note.muted ? "Unmute" : "Mute");
     menu.addSeparator();
     menu.addItem(4, "Louder (+3 dB)");
@@ -2021,6 +2264,12 @@ void AudioEditor::showNoteMenu(const core::VocalNote& note)
                     break;
                 case 8:
                     safe->selectAll();
+                    break;
+                case 9:
+                    safe->snapSelectionToGrid();
+                    break;
+                case 10:
+                    safe->resetSelectionTiming();
                     break;
                 default:
                     break;

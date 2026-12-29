@@ -30,7 +30,8 @@ namespace northlight::ui
 // The editors' note selections (screens/piano-roll.md, pitch-editing.md): the piano
 // roll's selected notes show as a Note card (pitch, start in bars.beats.ticks,
 // length in beats, velocity, mute), the audio editor's as a Vocal note card (pitch
-// as it plays, drift, vibrato, the slides in and out in milliseconds, gain, mute),
+// as it plays, drift, vibrato, the slides in and out in milliseconds, how far it was
+// moved and stretched in time, gain, mute),
 // each typeable. With several notes the fields show the first one's values and a
 // change moves every selected note by the same amount. A note selection shows
 // until the next track or clip selection, or until the editor's selection empties.
@@ -80,6 +81,7 @@ private:
     std::vector<core::VocalNote> selectedVocalNotes() const;
     void editNotes(const std::string& name, const std::function<void(core::MidiNote&)>& change);
     void editVocalNotes(const std::string& name, const std::function<void(core::VocalNote&)>& change);
+    void editVocal(const std::string& name, const std::function<void(core::VocalEdit&)>& change);
     void gesture(NumericField& field, const std::string& name);
     // Sets the selected MIDI track's voice input to what `change` makes of it.
     void editVoice(const std::function<void(core::VoiceInput&)>& change);
@@ -112,7 +114,7 @@ private:
     bool vocal_ = false;
     NumericField notePitch_{theme_}, noteStart_{theme_}, noteLength_{theme_}, noteVelocity_{theme_};
     NumericField vocalPitch_{theme_}, vocalDrift_{theme_}, vocalVibrato_{theme_}, slideIn_{theme_},
-        slideOut_{theme_}, vocalGain_{theme_};
+        slideOut_{theme_}, vocalMoved_{theme_}, vocalLength_{theme_}, vocalGain_{theme_};
     juce::TextButton noteMute_{"Mute"};
     // Laid out by resized(), drawn by paint().
     std::vector<juce::Rectangle<int>> cards_; // the first is the identity card

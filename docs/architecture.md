@@ -370,8 +370,10 @@ filled, and a breath between two notes with no silence is stretched. While timin
 set, because old and new together could play a word twice. Whatever reads the media goes
 through the same map: waveforms and the audio editor draw in played time (each view
 builds a clip's map when the project changes, not while painting), and Normalise, Convert
-to MIDI and the tempo guess read the clip's edited source. Nothing in the UI offers
-timing edits yet ([timing-edits.md](design/screens/timing-edits.md)). The
+to MIDI and the tempo guess read the clip's edited source. The audio
+editor's Time tool makes these edits
+([timing-edits.md](design/screens/timing-edits.md)); its gesture rules are plain
+functions in `ui/audioeditor/TimeEditing`. The
 stretch and the pitch edits compose in `MediaCache::sourceForClip`: the vocal hook
 runs first and returns a `PitchEditedSource` (the rendered phrases over the media),
 then a stretched or transposed clip goes through the stretch hook, which takes that

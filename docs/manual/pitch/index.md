@@ -6,10 +6,10 @@ sidebar:
 ---
 
 Northlight can find the notes in a recorded vocal and let you change them: move a
-note that went flat, steady a wobble, pull a whole take gently towards the key, or
-turn down the breaths between phrases. All of it happens in the audio editor, and
-none of it changes your recording: every edit is a setting on a note that you can
-change or undo later.
+note that went flat, steady a wobble, pull a whole take gently towards the key, turn
+down the breaths between phrases, or pull a late word onto the beat. All of it happens
+in the audio editor, and none of it changes your recording: every edit is a setting on
+a note that you can change or undo later.
 
 ![The audio editor in pitch mode: a sung phrase drawn as note blocks on a piano roll grid, each with the traced pitch line running through it, the tools along the top and the breaths in a lane at the bottom](../images/vocal-pitch-editing.webp)
 
@@ -90,7 +90,7 @@ one, or mistake a breath for a consonant. You can fix each of these: see
 ## Edits never change the recording
 
 The audio file on disk is never rewritten. Each note keeps its edits as settings
-(pitch, drift, vibrato, slides, gain, mute), and Northlight renders the result in
+(pitch, drift, vibrato, slides, timing, gain, mute), and Northlight renders the result in
 the background, a phrase at a time; until a new version is ready, the previous one
 keeps playing. A note you have not touched plays exactly as it was recorded.
 
@@ -107,3 +107,4 @@ play.
 - [Correcting towards a key](correct.md): tuning a whole take in one pass.
 - [Drift, vibrato and slides](shaping.md): shaping a note, and the Inspector.
 - [Breaths](breaths.md): turning the breaths down.
+- [Moving words in time](timing.md): the Time tool.

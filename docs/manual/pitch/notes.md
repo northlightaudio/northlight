@@ -23,9 +23,11 @@ editor has the keyboard focus (click in the editor first):
 | 3 | **Drift** | Drag a note down to steady its slow drift, up to bring it back |
 | 4 | **Vibrato** | Drag a note down to flatten its vibrato, up to deepen it |
 | 5 | **Breath** | Click a breath to mute or unmute it |
+| 6 | **Time** | Drag a note sideways to move it, its edge to stretch it |
 
 Drift, vibrato and slides are covered in [Drift, vibrato and slides](shaping.md),
-and the breath tool in [Breaths](breaths.md). With nothing selected, the info bar
+the breath tool in [Breaths](breaths.md), and the time tool in
+[Moving words in time](timing.md). With nothing selected, the info bar
 under the editor says what the current tool does.
 
 ## Selecting notes
@@ -86,6 +88,8 @@ Right-click a note for these, which act on every selected note:
 - **Snap to the nearest semitone** (or **Snap the notes to semitones**).
 - **Reset pitch, drift and vibrato** (or **Reset the notes' pitch**): puts the
   pitch, drift and vibrato back as they were sung.
+- **Snap start to grid** and **Reset timing**: see
+  [Moving words in time](timing.md#snapping-to-the-grid).
 - **Mute** / **Unmute**. M does the same from the keyboard. A muted note is drawn
   faint and is silent.
 - **Louder (+3 dB)**, **Quieter (−3 dB)** and **Gain to 0 dB**, for a word that
@@ -114,9 +118,11 @@ These work while the audio editor has the focus, in pitch mode:
 
 | Action | Key |
 |---|---|
-| Pitch, split, drift, vibrato, breath tool | 1 to 5 |
+| Pitch, split, drift, vibrato, breath, time tool | 1 to 6 |
 | Move the selected notes up or down a semitone | Up / Down |
 | Move them 10 cents | Shift+Up / Shift+Down |
+| Move them 10 ms earlier or later | Alt+Left / Alt+Right |
+| Move them 1 ms | Shift+Alt+Left / Shift+Alt+Right |
 | Select the previous or next note | Left / Right (Shift extends) |
 | Mute or unmute the selected notes | M |
 | Select every note | Ctrl+A |

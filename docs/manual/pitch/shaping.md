@@ -74,11 +74,14 @@ clicked and typed:
 | **Vibrato** | 0 to 200% | How much vibrato; 100% is as sung |
 | **Slide in** | 0 to 2000 ms | The slide into the note from the one before |
 | **Slide out** | 0 to 2000 ms | The slide out of the note into the next |
+| **Moved** | ms | How much later the note starts than it was sung; a minus sign is earlier |
+| **Length** | % | How long the note plays, against how it was sung |
 | **Gain** | −48 to +12 dB | The note's level |
 | **Mute** | | A muted note stays in the clip and plays nothing |
 
-With several notes selected, changing **Pitch** moves them all by the same amount,
-and the other fields set every selected note to the value you enter. A slide is
-limited to two fifths of the note, however long a value you type.
+With several notes selected, changing **Pitch** or **Moved** moves them all by the
+same amount, and the other fields set every selected note to the value you enter. A slide is
+limited to two fifths of the note, however long a value you type, and
+**Moved** and **Length** stop at [their own limits](timing.md#where-the-time-comes-from).
 
 Each change is one step in the [undo history](../editing/undo.md).

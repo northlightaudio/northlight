@@ -214,6 +214,8 @@ add_library(northlight_ui STATIC
     audioeditor/CorrectSheet.cpp
     audioeditor/PitchEditing.h
     audioeditor/PitchEditing.cpp
+    audioeditor/TimeEditing.h
+    audioeditor/TimeEditing.cpp
     audioeditor/PitchGrid.h
     audioeditor/PitchGrid.cpp
     AudioEditor.h

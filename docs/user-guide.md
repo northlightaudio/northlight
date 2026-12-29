@@ -92,7 +92,8 @@ transposed clip too (the stretch plays the corrected voice). In its pitch mode
 Left and Right step through the notes, a double-click splits a note, the Correct
 sheet shows the key it aims at (the vocal's detected key when the project has none)
 for you to confirm or change, and the Inspector shows the selected notes' pitch,
-drift, vibrato, slides and gain to type in.
+drift, vibrato, slides, timing and gain to type in. The Time tool (6) drags a note
+earlier or later, or its edge to stretch it, without changing the clip's length.
 
 ## Recording
 

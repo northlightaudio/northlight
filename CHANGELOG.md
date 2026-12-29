@@ -25,6 +25,13 @@ release is made, the Unreleased section becomes that release.
 - Convert to MIDI on an audio clip's menu turns a recorded melody or beatbox into
   notes on a new MIDI track, with Aurora or Pulsar to play them.
 
+- Move and stretch the words of a vocal in time. The audio editor's new **Time** tool
+  (6) drags a note earlier or later, snapping to the grid, or its edge to make it longer
+  or shorter. The clip keeps its length: the silence or breath beside the note gives the
+  time. Alt+Left and Alt+Right nudge the selected notes, their menu can snap them to the
+  grid or reset their timing, and the Inspector shows how far each was moved and
+  stretched.
+
 ### Changed
 
 - Normalise and the tempo guess hear an audio clip's vocal edits: a note you turned

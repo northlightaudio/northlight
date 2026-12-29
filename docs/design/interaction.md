@@ -143,8 +143,9 @@ while the arrange view has the focus and shows the mixer elsewhere.
 
 | Action | Key |
 |---|---|
-| Tools: pitch, split, drift, vibrato, breath | 1 to 5 (fixed) |
+| Tools: pitch, split, drift, vibrato, breath, time | 1 to 6 (fixed) |
 | Move notes up or down a semitone (Shift: 10 cents) | Up / Down (fixed) |
+| Move notes earlier or later by 10 ms (Shift: 1 ms) | Alt+Left / Alt+Right (fixed) |
 | Select the previous / next note (Shift extends) | Left / Right (fixed) |
 | Mute or unmute the selected notes | M |
 | Select every note / clear the selection | Ctrl+A / Esc |

@@ -312,9 +312,9 @@ std::vector<Shortcut>& table()
         context = Context::audioEditor;
         family(Command::audioEditorTool,
                "audioEditorTool",
-               "Tools: pitch, split, drift, vibrato, breath",
+               "Tools: pitch, split, drift, vibrato, breath, time",
                audioEditor,
-               {code('1'), code('2'), code('3'), code('4'), code('5')});
+               {code('1'), code('2'), code('3'), code('4'), code('5'), code('6')});
         family(Command::audioEditorNudgePitch,
                "audioEditorNudgePitch",
                "Move notes up or down a semitone (Shift: 10 cents)",
@@ -323,6 +323,14 @@ std::vector<Shortcut>& table()
                 code(KP::downKey),
                 code(KP::upKey, shift, false),
                 code(KP::downKey, shift, false)});
+        family(Command::audioEditorNudgeTime,
+               "audioEditorNudgeTime",
+               "Move notes earlier or later by 10 ms (Shift: 1 ms)",
+               audioEditor,
+               {code(KP::leftKey, alt),
+                code(KP::rightKey, alt),
+                code(KP::leftKey, alt | shift, false),
+                code(KP::rightKey, alt | shift, false)});
         family(Command::audioEditorStepSelection,
                "audioEditorStepSelection",
                "Select the previous or next note (Shift extends)",
