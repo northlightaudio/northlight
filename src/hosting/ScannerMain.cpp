@@ -8,6 +8,8 @@
 // "<<NORTHLIGHT-SCAN>>" and "<<END-NORTHLIGHT-SCAN>>" (so anything a plugin prints while
 // loading is ignored); anything else means the file could not be inspected.
 
+#include "hosting/ClapBundle.h"
+
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_events/juce_events.h>
 
@@ -18,12 +20,12 @@
 
 namespace
 {
-// A .clap is a DLL with a clap_entry: list its factory's descriptors as
+// A .clap is a library with a clap_entry (in a bundle on macOS): list its factory's descriptors as
 // <CLAP .../> elements of the same document.
 bool scanClap(const juce::String& path, juce::XmlElement& root)
 {
     juce::DynamicLibrary library;
-    if (!library.open(path))
+    if (!library.open(northlight::hosting::clapLibrary(juce::File(path)).getFullPathName()))
     {
         root.setAttribute("error", "the library could not be loaded");
         return false;

@@ -6,7 +6,11 @@ juce_add_gui_app(northlight
     ICON_SMALL          "${CMAKE_SOURCE_DIR}/assets/brand/northlight-icon-32.png"
     VERSION             "${PROJECT_VERSION}"
     NEEDS_CURL          FALSE
-    NEEDS_WEB_BROWSER   FALSE)
+    NEEDS_WEB_BROWSER   FALSE
+    # macOS asks the user before an app may record, and ends one that opens an input
+    # without saying why.
+    MICROPHONE_PERMISSION_ENABLED TRUE
+    MICROPHONE_PERMISSION_TEXT "Northlight records from your audio interface or microphone.")
 
 # Keep the app icon current. JUCE makes icon.ico from the PNGs only when CMake
 # configures, so the PNGs re-run the configure; and the resource file includes
@@ -74,12 +78,19 @@ add_dependencies(northlight northlight_plugin_scan)
 # bundled fonts, icons and renders under assets/, the licence and the notices. A
 # target of its own that runs on every build (each copy only if the file differs),
 # so a changed asset reaches the app even when no code changed and nothing relinks.
+# In a macOS bundle they go in Contents/Resources: Contents/MacOS is for code only,
+# and signing the bundle fails on anything else there (ui/AssetFolder.h finds them).
+if(APPLE)
+    set(northlight_asset_root "$<TARGET_BUNDLE_CONTENT_DIR:northlight>/Resources")
+else()
+    set(northlight_asset_root "$<TARGET_FILE_DIR:northlight>")
+endif()
 add_custom_target(northlight_assets ALL
-    COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_FILE_DIR:northlight>/assets"
-    COMMAND ${CMAKE_COMMAND} -E copy_if_different "${CMAKE_SOURCE_DIR}/docs/design/tokens.json" "$<TARGET_FILE_DIR:northlight>/assets/tokens.json"
-    COMMAND ${CMAKE_COMMAND} -E copy_directory_if_different "${CMAKE_SOURCE_DIR}/assets" "$<TARGET_FILE_DIR:northlight>/assets"
-    COMMAND ${CMAKE_COMMAND} -E copy_if_different "${CMAKE_SOURCE_DIR}/LICENSE" "$<TARGET_FILE_DIR:northlight>/LICENSE.txt"
-    COMMAND ${CMAKE_COMMAND} -E copy_if_different "${CMAKE_SOURCE_DIR}/THIRD_PARTY_NOTICES.md" "$<TARGET_FILE_DIR:northlight>/THIRD_PARTY_NOTICES.md"
+    COMMAND ${CMAKE_COMMAND} -E make_directory "${northlight_asset_root}/assets"
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different "${CMAKE_SOURCE_DIR}/docs/design/tokens.json" "${northlight_asset_root}/assets/tokens.json"
+    COMMAND ${CMAKE_COMMAND} -E copy_directory_if_different "${CMAKE_SOURCE_DIR}/assets" "${northlight_asset_root}/assets"
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different "${CMAKE_SOURCE_DIR}/LICENSE" "${northlight_asset_root}/LICENSE.txt"
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different "${CMAKE_SOURCE_DIR}/THIRD_PARTY_NOTICES.md" "${northlight_asset_root}/THIRD_PARTY_NOTICES.md"
     COMMENT "Copying the app's assets"
     VERBATIM)
 add_dependencies(northlight_assets northlight)

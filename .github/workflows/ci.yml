@@ -210,3 +210,78 @@ jobs:
       - name: Test (paced, one at a time)
         if: always() && steps.build.outcome == 'success'
         run: xvfb-run -a ctest --preset linux-ci --label-regex paced --parallel 1
+
+  # macOS is experimental (docs/building.md, "macOS"); this job is the only place it
+  # is built, so it keeps the port compiling and its tests passing on Apple silicon.
+  macos:
+    name: macOS arm64 (Apple Clang)
+    runs-on: macos-26
+    timeout-minutes: 90
+    env:
+      SCCACHE_DIR: ${{ github.workspace }}/.sccache
+      SCCACHE_CACHE_SIZE: 4G
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Show the toolchain
+        run: |
+          command -v ninja || brew install ninja
+          xcodebuild -version
+          clang++ --version
+          cmake --version
+
+      - name: Set up sccache
+        uses: mozilla-actions/sccache-action@v0.0.11
+        with:
+          version: v0.18.0
+
+      - name: Restore fetched dependencies
+        id: deps
+        uses: actions/cache/restore@v6
+        with:
+          path: build/macos-ci/_deps
+          key: deps-${{ runner.os }}-${{ hashFiles('CMakeLists.txt') }}
+
+      - name: Restore compiler cache
+        uses: actions/cache/restore@v6
+        with:
+          path: .sccache
+          key: sccache-${{ runner.os }}-${{ github.sha }}
+          restore-keys: sccache-${{ runner.os }}-
+
+      # Precompiled headers off, as on Windows and Linux.
+      - name: Configure
+        id: configure
+        run: cmake --preset macos-ci -DNORTHLIGHT_PCH=OFF -DNORTHLIGHT_COMPILER_CACHE=ON
+
+      # -k 0 (keep going): this is the only macOS build there is, so one run reports
+      # every file that does not compile rather than the first.
+      - name: Build
+        id: build
+        run: cmake --build --preset macos-ci --parallel -- -k 0
+
+      - name: Compiler cache statistics
+        if: always() && steps.configure.outcome == 'success'
+        run: sccache --stop-server
+
+      - name: Save compiler cache
+        if: always() && steps.configure.outcome == 'success'
+        uses: actions/cache/save@v6
+        with:
+          path: .sccache
+          key: sccache-${{ runner.os }}-${{ github.sha }}
+
+      - name: Save fetched dependencies
+        if: always() && steps.configure.outcome == 'success' && steps.deps.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: build/macos-ci/_deps
+          key: deps-${{ runner.os }}-${{ hashFiles('CMakeLists.txt') }}
+
+      - name: Test
+        run: ctest --preset macos-ci --label-exclude paced
+
+      - name: Test (paced, one at a time)
+        if: always() && steps.build.outcome == 'success'
+        run: ctest --preset macos-ci --label-regex paced --parallel 1

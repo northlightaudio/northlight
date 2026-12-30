@@ -20,6 +20,12 @@
 // Without either they stay normal threads. The disk thread gets nice level
 // diskThreadNice the same two ways: above normal work, below the real-time workers.
 //
+// macOS: render workers get the Mach time-constraint policy, the class Core Audio's own
+// callback thread runs in, with the numbers below. It needs no permission. They do
+// not join the device's audio workgroup, so the system does not yet schedule them
+// against the callback's deadline. The disk thread runs at the user-initiated quality
+// of service: above default work, below the time-constraint band.
+//
 // Elsewhere both are no-ops.
 
 namespace northlight::rt
@@ -32,6 +38,13 @@ namespace northlight::rt
 inline constexpr int realtimePriority = 70;
 // The disk thread's nice level on Linux.
 inline constexpr int diskThreadNice = -10;
+// The render workers' time constraint on macOS: in each period a worker needs up to
+// `computation` of a core and must have had it within `constraint`. The pool starts
+// before a device's block size is known and outlives changes to it, so these suit a
+// common block (512 samples at 48 kHz) rather than follow the device.
+inline constexpr double workerPeriodMs = 10.0;
+inline constexpr double workerComputationMs = 5.0;
+inline constexpr double workerConstraintMs = 10.0;
 
 class ScopedProAudioThread
 {
@@ -42,13 +55,16 @@ public:
     ScopedProAudioThread(const ScopedProAudioThread&) = delete;
     ScopedProAudioThread& operator=(const ScopedProAudioThread&) = delete;
 
-    // True when the thread got real-time scheduling: it joined MMCSS on Windows, or
-    // runs SCHED_FIFO or SCHED_RR on Linux. False when it fell back.
+    // True when the thread got real-time scheduling: it joined MMCSS on Windows,
+    // runs SCHED_FIFO or SCHED_RR on Linux, or has the time-constraint policy on
+    // macOS. False when it fell back.
     bool isRealtime() const noexcept { return realtime_; }
 
 private:
     bool realtime_ = false;
-    void* task_ = nullptr; // the AVRT task handle (Windows)
+#if defined(_WIN32)
+    void* task_ = nullptr; // the AVRT task handle
+#endif
 };
 
 // What a real-time worker is called in diagnostics: "MMCSS" on Windows, where

@@ -43,7 +43,6 @@ namespace ef = coronaface;
 
 namespace
 {
-constexpr float pi = juce::MathConstants<float>::pi;
 
 // ----- where things are on the face (pixels at 100%) ----------------------------------------
 
@@ -114,7 +113,6 @@ const juce::Rectangle<float> loadKey{736.0f, 182.0f, 96.0f, 24.0f};
 const juce::Rectangle<float> fileText{842.0f, 182.0f, 282.0f, 24.0f};
 constexpr float ruleY = 216.0f;
 constexpr std::array<float, 2> micColumnX{736.0f, 940.0f};
-constexpr float micColumnW = 188.0f;
 constexpr float micTitleRow = 226.0f, micTypeRow = 258.0f;
 constexpr std::array<float, 2> micKnobRow{330.0f, 424.0f};
 constexpr float micSkirt = 40.0f, micImage = micSkirt * knobImageRatio;

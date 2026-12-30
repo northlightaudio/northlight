@@ -1,27 +1,19 @@
 #include "ui/Brand.h"
 
+#include "ui/AssetFolder.h"
+
 namespace northlight::ui::brand
 {
-namespace
-{
-juce::File assets()
-{
-    return juce::File::getSpecialLocation(juce::File::currentExecutableFile)
-        .getParentDirectory()
-        .getChildFile("assets");
-}
-} // namespace
-
 const juce::Image& photo()
 {
-    static const juce::Image image =
-        juce::ImageFileFormat::loadFrom(assets().getChildFile("splash/gytis-bukauskas-moon-over-wheat.jpg"));
+    static const juce::Image image = juce::ImageFileFormat::loadFrom(
+        assetFolder().getChildFile("splash/gytis-bukauskas-moon-over-wheat.jpg"));
     return image;
 }
 
 std::unique_ptr<juce::Drawable> drawable(const juce::String& fileName)
 {
-    return juce::Drawable::createFromSVGFile(assets().getChildFile("brand").getChildFile(fileName));
+    return juce::Drawable::createFromSVGFile(assetFolder().getChildFile("brand").getChildFile(fileName));
 }
 
 void drawWordmark(juce::Graphics& g, const juce::Drawable& wordmark, float x, float baselineY, float size)

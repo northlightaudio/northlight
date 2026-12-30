@@ -10,13 +10,13 @@ namespace northlight::hosting
 {
 
 // Hosts a CLAP plugin's own GUI inside a JUCE component. The plugin wants a native
-// parent window: this component owns a plain child HWND of the JUCE window that
-// JUCE keeps positioned over the component's bounds, and hands that to the plugin,
+// parent: this component owns a plain child of the JUCE window (an HWND on Windows, an
+// NSView on macOS) that JUCE keeps positioned over the component's bounds, and hands that to the plugin,
 // so the GUI sits exactly where the component is (under the window's bar). The
 // plugin's resize requests are picked up on a timer and reported through
 // `events` so the window can follow.
 //
-// Only Windows is supported so far: elsewhere HostedClapPlugin reports no GUI (it
+// Linux is not supported so far: there HostedClapPlugin reports no GUI (it
 // asks for the win32 window API), so this component is never opened.
 class ClapEditor final : public juce::Component, private juce::Timer
 {
@@ -39,8 +39,10 @@ private:
     hosting::HostedClapPlugin& plugin_;
 #if JUCE_WINDOWS
     juce::HWNDComponent host_;
+#elif JUCE_MAC
+    juce::NSViewComponent host_;
 #endif
-    void* child_ = nullptr; // the HWND the plugin's GUI is parented to
+    void* child_ = nullptr; // the HWND or NSView the plugin's GUI is parented to
     bool opened_ = false;
 };
 

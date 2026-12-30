@@ -43,7 +43,7 @@ inline void text(juce::Graphics& g,
 class MicHandle final : public juce::Component, public juce::SettableTooltipClient
 {
 public:
-    MicHandle(const Theme& theme, int mic) : theme_(theme), mic_(mic)
+    MicHandle(const Theme& theme, int mic) : theme_(theme)
     {
         setWantsKeyboardFocus(true);
         setRepaintsOnMouseActivity(true);
@@ -163,7 +163,6 @@ private:
     }
 
     const Theme& theme_;
-    int mic_ = 0;
 };
 
 // The baffle: the cabinet's speakers, and each mic's stand and capsule over the

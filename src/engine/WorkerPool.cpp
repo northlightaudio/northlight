@@ -9,6 +9,9 @@
 #if defined(_M_X64) || defined(__x86_64__)
 #include <immintrin.h>
 #define NORTHLIGHT_PAUSE() _mm_pause()
+#elif defined(__aarch64__)
+// `yield` does nothing on Apple silicon; `isb` waits about as long as x86's pause.
+#define NORTHLIGHT_PAUSE() __asm__ __volatile__("isb")
 #else
 #define NORTHLIGHT_PAUSE() ((void)0)
 #endif

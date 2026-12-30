@@ -138,7 +138,7 @@ public:
     // Opens the plugin's GUI as a child of `parent` (a native window handle) at the
     // plugin's own size, reported through `size`. False when it has no GUI or the
     // GUI refused.
-    bool openEditor(void* parentHwnd, double scale, int& width, int& height);
+    bool openEditor(void* parent, double scale, int& width, int& height);
     void closeEditor();
     bool isEditorOpen() const noexcept { return editorOpen_.load(std::memory_order_acquire); }
     // Called by the window when the host resized the plugin's area.

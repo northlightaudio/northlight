@@ -1,6 +1,7 @@
 #include "hosting/ClapPlugin.h"
 
 #include "engine/rt/RealtimeGuard.h"
+#include "hosting/ClapBundle.h"
 #include "hosting/CrashGuard.h"
 #include "version/Version.h"
 
@@ -17,6 +18,13 @@ namespace
 constexpr size_t bypassRingSize = 1 << 16; // samples of dry history kept for a bypassed plugin
 constexpr size_t eventCapacity = 2048;
 constexpr size_t pendingCapacity = 2048;
+// The kind of native window a plugin's GUI is embedded in (ClapEditor). Linux has no
+// host window yet, so asking for win32 there finds no GUI.
+#if JUCE_MAC
+constexpr const char* clapWindowApi = CLAP_WINDOW_API_COCOA;
+#else
+constexpr const char* clapWindowApi = CLAP_WINDOW_API_WIN32;
+#endif
 } // namespace
 
 // ----- the module: one library and entry point per file -------------------------------------
@@ -48,7 +56,8 @@ std::shared_ptr<HostedClapPlugin::Module> HostedClapPlugin::acquireModule(const 
 
     auto module = std::make_shared<Module>();
     module->path = path;
-    if (!module->library.open(juce::String::fromUTF8(path.c_str())))
+    if (!module->library.open(
+            clapLibrary(juce::File(juce::String::fromUTF8(path.c_str()))).getFullPathName()))
     {
         error = "could not load " + path;
         return nullptr;
@@ -282,8 +291,8 @@ bool HostedClapPlugin::initialise(const std::string& path, const std::string& pl
     audioPorts_ =
         static_cast<const clap_plugin_audio_ports_t*>(plugin_->get_extension(plugin_, CLAP_EXT_AUDIO_PORTS));
     gui_ = static_cast<const clap_plugin_gui_t*>(plugin_->get_extension(plugin_, CLAP_EXT_GUI));
-    if (gui_ != nullptr && !gui_->is_api_supported(plugin_, CLAP_WINDOW_API_WIN32, false))
-        gui_ = nullptr; // only an embedded win32 GUI is hosted
+    if (gui_ != nullptr && !gui_->is_api_supported(plugin_, clapWindowApi, false))
+        gui_ = nullptr; // only an embedded GUI is hosted
 
     if (!readPorts(error))
     {
@@ -983,14 +992,18 @@ bool HostedClapPlugin::savePresetFile(const juce::File& file) const
 
 // ----- editor -----------------------------------------------------------------------------------
 
-bool HostedClapPlugin::openEditor(void* parentHwnd, double scale, int& width, int& height)
+bool HostedClapPlugin::openEditor(void* parent, double scale, int& width, int& height)
 {
     NORTHLIGHT_ASSERT_NOT_REALTIME("HostedClapPlugin::openEditor");
     if (gui_ == nullptr || editorOpen_.load(std::memory_order_acquire))
         return false;
-    if (!gui_->create(plugin_, CLAP_WINDOW_API_WIN32, false))
+    if (!gui_->create(plugin_, clapWindowApi, false))
         return false;
+#if JUCE_MAC
+    juce::ignoreUnused(scale); // Cocoa sizes are logical, and CLAP says not to set it
+#else
     gui_->set_scale(plugin_, scale);
+#endif
     uint32_t w = 0, h = 0;
     if (!gui_->get_size(plugin_, &w, &h) || w == 0 || h == 0)
     {
@@ -998,8 +1011,12 @@ bool HostedClapPlugin::openEditor(void* parentHwnd, double scale, int& width, in
         h = 300;
     }
     clap_window_t window{};
-    window.api = CLAP_WINDOW_API_WIN32;
-    window.win32 = parentHwnd;
+    window.api = clapWindowApi;
+#if JUCE_MAC
+    window.cocoa = parent;
+#else
+    window.win32 = parent;
+#endif
     if (!gui_->set_parent(plugin_, &window))
     {
         gui_->destroy(plugin_);

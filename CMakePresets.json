@@ -89,6 +89,40 @@
         "CMAKE_BUILD_TYPE": "RelWithDebInfo",
         "NORTHLIGHT_WARNINGS_AS_ERRORS": "ON"
       }
+    },
+    {
+      "name": "macos-base",
+      "hidden": true,
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build/${presetName}",
+      "condition": { "type": "equals", "lhs": "${hostSystemName}", "rhs": "Darwin" }
+    },
+    {
+      "name": "macos-debug",
+      "displayName": "macOS Debug",
+      "inherits": "macos-base",
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "Debug" }
+    },
+    {
+      "name": "macos-relwithdebinfo",
+      "displayName": "macOS RelWithDebInfo",
+      "inherits": "macos-base",
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "RelWithDebInfo" }
+    },
+    {
+      "name": "macos-release",
+      "displayName": "macOS Release",
+      "inherits": "macos-base",
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "Release", "NORTHLIGHT_RT_CHECKS": "OFF" }
+    },
+    {
+      "name": "macos-ci",
+      "displayName": "macOS CI (RelWithDebInfo, warnings as errors)",
+      "inherits": "macos-base",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "RelWithDebInfo",
+        "NORTHLIGHT_WARNINGS_AS_ERRORS": "ON"
+      }
     }
   ],
   "buildPresets": [
@@ -100,7 +134,11 @@
     { "name": "linux-debug", "configurePreset": "linux-debug" },
     { "name": "linux-relwithdebinfo", "configurePreset": "linux-relwithdebinfo" },
     { "name": "linux-ci", "configurePreset": "linux-ci" },
-    { "name": "linux-package", "configurePreset": "linux-package" }
+    { "name": "linux-package", "configurePreset": "linux-package" },
+    { "name": "macos-debug", "configurePreset": "macos-debug" },
+    { "name": "macos-relwithdebinfo", "configurePreset": "macos-relwithdebinfo" },
+    { "name": "macos-release", "configurePreset": "macos-release" },
+    { "name": "macos-ci", "configurePreset": "macos-ci" }
   ],
   "testPresets": [
     { "name": "windows-debug", "configurePreset": "windows-debug", "output": { "outputOnFailure": true }, "execution": { "timeout": 300, "jobs": 8 } },
@@ -111,6 +149,10 @@
     { "name": "linux-debug", "configurePreset": "linux-debug", "output": { "outputOnFailure": true }, "execution": { "timeout": 300, "jobs": 8 } },
     { "name": "linux-relwithdebinfo", "configurePreset": "linux-relwithdebinfo", "output": { "outputOnFailure": true }, "execution": { "timeout": 300, "jobs": 8 } },
     { "name": "linux-ci", "configurePreset": "linux-ci", "output": { "outputOnFailure": true }, "execution": { "timeout": 300, "jobs": 8 } },
-    { "name": "linux-package", "configurePreset": "linux-package", "output": { "outputOnFailure": true }, "execution": { "timeout": 300, "jobs": 8 } }
+    { "name": "linux-package", "configurePreset": "linux-package", "output": { "outputOnFailure": true }, "execution": { "timeout": 300, "jobs": 8 } },
+    { "name": "macos-debug", "configurePreset": "macos-debug", "output": { "outputOnFailure": true }, "execution": { "timeout": 300, "jobs": 8 } },
+    { "name": "macos-relwithdebinfo", "configurePreset": "macos-relwithdebinfo", "output": { "outputOnFailure": true }, "execution": { "timeout": 300, "jobs": 8 } },
+    { "name": "macos-release", "configurePreset": "macos-release", "output": { "outputOnFailure": true }, "execution": { "timeout": 300, "jobs": 8 } },
+    { "name": "macos-ci", "configurePreset": "macos-ci", "output": { "outputOnFailure": true }, "execution": { "timeout": 300, "jobs": 8 } }
   ]
 }

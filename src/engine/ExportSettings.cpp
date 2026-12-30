@@ -1,9 +1,10 @@
 #include "engine/ExportSettings.h"
 
 #include <algorithm>
-#include <charconv>
 #include <cmath>
 #include <cstdio>
+#include <locale>
+#include <sstream>
 
 namespace northlight::engine
 {
@@ -58,10 +59,12 @@ double parseNumber(const std::string& text, double fallback)
 {
     if (text.empty())
         return fallback;
+    // Not std::from_chars: Apple's standard library lacks it for double. The classic
+    // locale keeps the decimal point a point.
+    std::istringstream stream(text);
+    stream.imbue(std::locale::classic());
     double value = fallback;
-    const auto* first = text.data();
-    const auto [ptr, error] = std::from_chars(first, first + text.size(), value);
-    return error == std::errc() && std::isfinite(value) ? value : fallback;
+    return stream >> value && std::isfinite(value) ? value : fallback;
 }
 } // namespace
 

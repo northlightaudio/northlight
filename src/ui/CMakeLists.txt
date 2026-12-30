@@ -25,6 +25,7 @@ target_link_libraries(northlight_ui_edit PUBLIC northlight_core northlight_optio
 
 add_library(northlight_ui STATIC
     OpticalCentre.h
+    AssetFolder.h
     Theme.h
     Theme.cpp
     NorthlightLookAndFeel.h

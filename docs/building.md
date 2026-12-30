@@ -51,6 +51,8 @@ ctest --preset windows-debug
 | `linux-debug`, `linux-relwithdebinfo` | Debug, RelWithDebInfo | Linux (experimental, see [Linux](#linux-experimental)) |
 | `linux-ci` | RelWithDebInfo | Linux, warnings as errors |
 | `linux-package` | Release | Linux, static C++ runtime; built by `scripts/package-linux.sh` |
+| `macos-debug`, `macos-relwithdebinfo`, `macos-release` | Debug, RelWithDebInfo, Release | macOS (experimental, see [macOS](#macos-experimental)) |
+| `macos-ci` | RelWithDebInfo | macOS, warnings as errors |
 
 The application is `build/<preset>/src/app/northlight_artefacts/<config>/Northlight.exe`.
 The build copies the design tokens, fonts, icons, brand files, the licence and the
@@ -122,6 +124,40 @@ What is missing on Linux:
 - Crash reports (minidumps) and the "reduce motion" and high-contrast system
   settings are Windows only.
 
+## macOS (experimental)
+
+CI builds the tree on an Apple silicon runner with Apple Clang, warnings as errors and
+no precompiled headers (the `macos-ci` preset), and runs the tests. There is no macOS
+download, and nobody has used the app on a Mac yet: the audio, the plugin windows and
+the look of the app there are unchecked.
+
+You need Xcode 26 (or its command line tools), CMake 3.28 or later, Ninja and Python 3.
+
+```bash
+cmake --preset macos-debug
+cmake --build --preset macos-debug
+ctest --preset macos-debug
+```
+
+The app is `build/<preset>/src/app/northlight_artefacts/<config>/Northlight.app`, with
+the assets in its `Contents/Resources` and the plugin scanner beside the executable in
+`Contents/MacOS`. It is built for the architecture of the Mac that builds it and runs
+on macOS 13.3 or later (`CMAKE_OSX_DEPLOYMENT_TARGET`).
+
+Audio runs through Core Audio. Render workers get the Mach time-constraint policy, which
+needs no permission; Diagnostics shows how many did. Ctrl in a click, drag or wheel
+gesture is Cmd on macOS, where Ctrl+click is a right-click.
+
+What is missing on macOS:
+
+- The render workers do not join the audio device's workgroup, so the system does not
+  schedule them against the callback's deadline.
+- Shortcuts are bound to Cmd, but menus, tooltips and Preferences still write "Ctrl".
+- Audio Unit plugins are not hosted; VST3 and CLAP are.
+- Crash containment around plugin calls, crash reports, and the "reduce motion" and
+  high-contrast system settings, as on Linux.
+- Packaging, signing and notarization.
+
 ## Options
 
 | Option | Default | Meaning |
@@ -129,7 +165,7 @@ What is missing on Linux:
 | `NORTHLIGHT_BUILD_TESTS` | ON | Build the unit tests |
 | `NORTHLIGHT_BUILD_HARDWARE_TESTS` | ON | Build the hardware tools (never run by CTest) |
 | `NORTHLIGHT_RT_CHECKS` | ON (OFF in `windows-release`) | Hook allocation to catch it on real-time threads |
-| `NORTHLIGHT_WARNINGS_AS_ERRORS` | OFF (ON in `ci` and `linux-ci`) | Treat warnings as errors |
+| `NORTHLIGHT_WARNINGS_AS_ERRORS` | OFF (ON in `ci`, `linux-ci` and `macos-ci`) | Treat warnings as errors |
 | `NORTHLIGHT_ASIO` | ON | ASIO audio devices (Windows only) |
 | `NORTHLIGHT_ASIO_SDK_DIR` | empty | Optional: an ASIO SDK root whose header replaces the one bundled with JUCE |
 | `NORTHLIGHT_VERSION_LABEL` | `dev` | The version's label: `dev`, a pre-release such as `beta.1`, or empty for a release (see [CONTRIBUTING.md](../CONTRIBUTING.md#versions-and-releases)) |

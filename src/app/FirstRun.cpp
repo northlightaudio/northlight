@@ -21,6 +21,9 @@ juce::String driverHint(const juce::String& driver)
 #if JUCE_WINDOWS
     return driver == "ASIO" ? "The lowest latency, for recording and monitoring"
                             : "ASIO, if your interface has it, is lowest latency";
+#elif JUCE_MAC
+    juce::ignoreUnused(driver); // Core Audio is the only one
+    return "The Mac's own audio system, for every interface";
 #else
     return driver == "JACK" ? "Low latency, shared with other apps" : "JACK or PipeWire gives lower latency";
 #endif

@@ -1,5 +1,6 @@
 #include "ui/components/HardwareParts.h"
 
+#include "ui/AssetFolder.h"
 #include "ui/NorthlightLookAndFeel.h"
 #include "ui/PaintStats.h"
 
@@ -125,9 +126,7 @@ const juce::Image& image(std::string_view folder, std::string_view file)
     if (const auto it = images.find(file); it != images.end())
         return it->second;
     const auto path =
-        juce::File::getSpecialLocation(juce::File::currentExecutableFile)
-            .getParentDirectory()
-            .getChildFile("assets")
+        assetFolder()
             .getChildFile(juce::String::fromUTF8(folder.data(), static_cast<int>(folder.size())))
             .getChildFile(juce::String::fromUTF8(file.data(), static_cast<int>(file.size())));
     return images[std::string(file)] =

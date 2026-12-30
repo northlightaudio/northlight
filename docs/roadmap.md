@@ -20,7 +20,9 @@ direction.
 - macOS, and full Linux support. The platform-specific parts sit behind a seam so
   a port stays possible. Since 0.1.0-beta.2 there is an experimental Linux
   AppImage, but CLAP plugin windows, crash reports and plugin crash containment
-  are still Windows only.
+  are still Windows only. CI builds and tests the code on macOS, but there is no
+  macOS app to download ([building.md](building.md#macos-experimental) lists what is
+  missing).
 - Video, notation, cloud collaboration.
 - VST2, AAX and AU hosting.
 
@@ -136,7 +138,8 @@ bands with shelves and notches, over a spectrum) would let it serve as the main 
 - **Plugin sandboxing.** Hosted plugins run in-process, with their crashes contained
   where possible. Whether to run them out of process is decided after seeing crash
   reports from real use.
-- **Other platforms.** When to start a macOS port.
+- **Other platforms.** When to release a macOS build, which needs time on a real Mac
+  and Apple's signing.
 
 ## Risks
 

@@ -104,7 +104,7 @@ TEST_CASE("Ctrl+Shift+dragging a clip's body up sets its gain", "[ui][arrange][g
     Fixture f;
     f.drag({clipLeft + 10, bodyY},
            {clipLeft + 10, bodyY - 24},
-           juce::ModifierKeys(juce::ModifierKeys::ctrlModifier | juce::ModifierKeys::shiftModifier));
+           juce::ModifierKeys(juce::ModifierKeys::commandModifier | juce::ModifierKeys::shiftModifier));
     CHECK(f.edits == std::vector<std::string>{"Set clip gain"});
     CHECK(f.clip().gain > 1.9f); // +6 dB
     CHECK(f.clip().gain < 2.1f);
@@ -113,7 +113,7 @@ TEST_CASE("Ctrl+Shift+dragging a clip's body up sets its gain", "[ui][arrange][g
 TEST_CASE("Ctrl+dragging a clip's body copies it there and selects the copy", "[ui][arrange][gesture]")
 {
     Fixture f;
-    f.drag({clipLeft + 10, bodyY}, {clipLeft + 10 + 41, bodyY}, juce::ModifierKeys::ctrlModifier);
+    f.drag({clipLeft + 10, bodyY}, {clipLeft + 10 + 41, bodyY}, juce::ModifierKeys::commandModifier);
     CHECK(f.edits == std::vector<std::string>{"Copy clip"});
     REQUIRE(f.project.tracks[0].clips.size() == 2);
     CHECK(f.project.tracks[0].clips[0].start == 24000); // the original stays

@@ -372,11 +372,11 @@ void ControllerLane::mouseDown(const juce::MouseEvent& e)
     }
     if (const auto* hit = eventAt(p))
     {
-        if (e.mods.isShiftDown() || e.mods.isCtrlDown())
+        if (e.mods.isShiftDown() || e.mods.isCommandDown())
         {
             if (!isSelected(hit->id))
                 selection_.push_back(hit->id);
-            else if (e.mods.isCtrlDown())
+            else if (e.mods.isCommandDown())
                 std::erase(selection_, hit->id);
         }
         else if (!isSelected(hit->id))
@@ -480,7 +480,7 @@ void ControllerLane::mouseUp(const juce::MouseEvent& e)
         case Drag::move:
             if (draggedFar_)
                 finishMove();
-            else if (!e.mods.isShiftDown() && !e.mods.isCtrlDown())
+            else if (!e.mods.isShiftDown() && !e.mods.isCommandDown())
                 selection_ = {dragId_};
             break;
         case Drag::lasso:

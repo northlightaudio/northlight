@@ -12,6 +12,7 @@ add_executable(northlight_juce_tests
     ProjectLoadTests.cpp
     HostedPluginTests.cpp
     ClapPluginTests.cpp
+    ClapBundleTests.cpp
     BounceTests.cpp
     ExportFormatTests.cpp
     ThemeTests.cpp

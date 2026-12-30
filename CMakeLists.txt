@@ -1,5 +1,9 @@
 cmake_minimum_required(VERSION 3.28)
 
+# The oldest macOS the app runs on; read by project(), and ignored elsewhere. 13.3
+# is the first whose C++ library has std::to_chars for double (AudioSettings).
+set(CMAKE_OSX_DEPLOYMENT_TARGET "13.3" CACHE STRING "Oldest macOS version to run on")
+
 project(Northlight
     VERSION 0.1.0
     DESCRIPTION "A native, high-performance digital audio workstation"

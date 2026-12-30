@@ -885,7 +885,7 @@ void PianoRoll::mouseWheelMove(const juce::MouseEvent& e, const juce::MouseWheel
     // interaction.md 10.2: the wheel scrolls up and down, Shift+wheel scrolls time,
     // Ctrl+wheel zooms time at the pointer; Ctrl+Shift+wheel (or Alt+wheel) zooms the rows.
     const float delta = wheel.deltaY != 0.0f ? wheel.deltaY : wheel.deltaX;
-    if ((e.mods.isCtrlDown() && e.mods.isShiftDown()) || e.mods.isAltDown())
+    if ((e.mods.isCommandDown() && e.mods.isShiftDown()) || e.mods.isAltDown())
     {
         const double factor = 1.0 / TimelineViewport::wheelZoomFactor(delta);
         // The row under the pointer stays under it.
@@ -900,7 +900,7 @@ void PianoRoll::mouseWheelMove(const juce::MouseEvent& e, const juce::MouseWheel
         verticalScroll_ =
             std::clamp(static_cast<int>(std::lround(row * rowHeight_)) - at, 0, maxVerticalScroll());
     }
-    else if (e.mods.isCtrlDown())
+    else if (e.mods.isCommandDown())
     {
         const auto zoomed = view().wheelZoomed(wheel.deltaY, e.x, 1.0, 100000.0);
         samplesPerPixel_ = zoomed.samplesPerPixel;
@@ -1709,7 +1709,7 @@ void PianoRoll::mouseDown(const juce::MouseEvent& e)
         if (!isSelected(note->id))
             selection_.push_back(note->id);
     }
-    else if (e.mods.isCtrlDown())
+    else if (e.mods.isCommandDown())
     {
         // Ctrl+click toggles on release; Ctrl+drag duplicates.
         if (!isSelected(note->id))
@@ -1880,7 +1880,7 @@ void PianoRoll::mouseUp(const juce::MouseEvent& e)
         case Drag::move:
             if (draggedFar_)
                 finishMove(duplicating_);
-            else if (e.mods.isCtrlDown())
+            else if (e.mods.isCommandDown())
                 std::erase(selection_, dragNote_);
             else if (!e.mods.isShiftDown())
             {
@@ -2745,7 +2745,7 @@ bool PianoRoll::handleEditKey(const juce::KeyPress& key)
     }
     if (is(Command::pianoRollNudgePitch))
     {
-        const int step = mods.isCtrlDown() ? 12 : 1;
+        const int step = mods.isCommandDown() ? 12 : 1;
         nudgeSelection(0, key.getKeyCode() == juce::KeyPress::upKey ? step : -step);
         return true;
     }

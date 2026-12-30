@@ -1,5 +1,7 @@
 #include "hosting/PluginScanner.h"
 
+#include "hosting/ClapBundle.h"
+
 #include <cstdlib>
 #include <thread>
 
@@ -208,7 +210,8 @@ void PluginScanner::run()
     planning->candidates = format.searchPathsForPlugins(paths, true, false);
     // The CLAP folders. Windows: %COMMONPROGRAMFILES%\CLAP and the per-user one under
     // the local (not roaming) application data. Linux: ~/.clap and /usr/lib/clap.
-    // Then every entry of CLAP_PATH (';'-separated on Windows, ':' elsewhere).
+    // macOS: Library/Audio/Plug-Ins/CLAP, the user's and the system's. Then every entry of CLAP_PATH
+    // (';'-separated on Windows, ':' elsewhere).
     juce::FileSearchPath clapPaths;
 #if JUCE_WINDOWS
     const auto commonFiles = juce::SystemStats::getEnvironmentVariable("COMMONPROGRAMFILES", "");
@@ -219,6 +222,10 @@ void PluginScanner::run()
                       .getChildFile("Common")
                       .getChildFile("CLAP"));
     const char* clapPathSeparator = ";";
+#elif JUCE_MAC
+    clapPaths.add(juce::File("~/Library/Audio/Plug-Ins/CLAP"));
+    clapPaths.add(juce::File("/Library/Audio/Plug-Ins/CLAP"));
+    const char* clapPathSeparator = ":";
 #else
     clapPaths.add(juce::File::getSpecialLocation(juce::File::userHomeDirectory).getChildFile(".clap"));
     clapPaths.add(juce::File("/usr/lib/clap"));
@@ -231,8 +238,8 @@ void PluginScanner::run()
     for (const auto& extra : scanPaths_)
         clapPaths.add(juce::File(juce::String::fromUTF8(extra.c_str())));
     for (int i = 0; i < clapPaths.getNumPaths(); ++i)
-        for (const auto& file : clapPaths[i].findChildFiles(juce::File::findFiles, true, "*.clap"))
-            planning->candidates.addIfNotAlreadyThere(file.getFullPathName());
+        for (const auto& path : findClaps(clapPaths[i]))
+            planning->candidates.addIfNotAlreadyThere(path);
     // The disk is read here: every candidate's time now, the registry's files below.
     planning->modified.reserve(static_cast<size_t>(planning->candidates.size()));
     for (const auto& path : planning->candidates)

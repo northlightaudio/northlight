@@ -170,4 +170,73 @@ TEST_CASE("Every render worker runs real-time when the system allows it", "[engi
         std::this_thread::sleep_for(std::chrono::milliseconds(1));
     CHECK(pool.realtimeWorkers() == expected);
 }
+
+#elif defined(__APPLE__)
+#include <mach/mach.h>
+#include <mach/thread_policy.h>
+#include <pthread.h>
+#include <pthread/qos.h>
+
+using northlight::engine::WorkerPool;
+using northlight::rt::ScopedProAudioThread;
+
+namespace
+{
+// Whether the calling thread has the time-constraint policy: asked for a thread
+// without it, the kernel answers with the default values and says so.
+bool hasTimeConstraint()
+{
+    thread_time_constraint_policy_data_t policy{};
+    mach_msg_type_number_t count = THREAD_TIME_CONSTRAINT_POLICY_COUNT;
+    boolean_t isDefault = FALSE;
+    const auto result = thread_policy_get(pthread_mach_thread_np(pthread_self()),
+                                          THREAD_TIME_CONSTRAINT_POLICY,
+                                          reinterpret_cast<thread_policy_t>(&policy),
+                                          &count,
+                                          &isDefault);
+    return result == KERN_SUCCESS && isDefault == FALSE;
+}
+} // namespace
+
+TEST_CASE("A pro-audio thread gets a time constraint, and reverts afterwards", "[engine][rt][priority]")
+{
+    bool realtime = false, before = true, inside = false, after = true;
+    std::thread thread(
+        [&]
+        {
+            before = hasTimeConstraint();
+            {
+                const ScopedProAudioThread priority;
+                realtime = priority.isRealtime();
+                inside = hasTimeConstraint();
+            }
+            after = hasTimeConstraint();
+        });
+    thread.join();
+    CHECK_FALSE(before);
+    CHECK(realtime);
+    CHECK(inside);
+    CHECK_FALSE(after);
+}
+
+TEST_CASE("The disk thread runs above default work", "[engine][rt][priority]")
+{
+    qos_class_t quality = QOS_CLASS_UNSPECIFIED;
+    std::thread thread(
+        [&]
+        {
+            northlight::rt::raiseDiskThreadPriority();
+            quality = qos_class_self();
+        });
+    thread.join();
+    CHECK(quality == QOS_CLASS_USER_INITIATED);
+}
+
+TEST_CASE("Every render worker gets a time constraint", "[engine][pool][priority]")
+{
+    WorkerPool pool(3);
+    for (int i = 0; i < 2000 && pool.realtimeWorkers() != 3; ++i)
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    CHECK(pool.realtimeWorkers() == 3);
+}
 #endif

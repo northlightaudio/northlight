@@ -118,7 +118,7 @@ TEST_CASE("Zooming a linked audio editor moves the arrange view's zoom with it",
     juce::MouseWheelDetails wheel{};
     wheel.deltaY = 1.0f; // in
     editor.mouseWheelMove(
-        wheelAt(editor, 400.0f, 200.0f, juce::ModifierKeys(juce::ModifierKeys::ctrlModifier)), wheel);
+        wheelAt(editor, 400.0f, 200.0f, juce::ModifierKeys(juce::ModifierKeys::commandModifier)), wheel);
     // The editor zoomed in (by the wheel factor every timeline view shares, from 50
     // source samples a pixel) and reported it in timeline samples (stretch 2).
     const double zoomed = 50.0 * ui::TimelineViewport::wheelZoomFactor(1.0);
@@ -233,7 +233,7 @@ TEST_CASE("Ctrl+Shift+wheel zooms the audio editor's pitches", "[ui][audioeditor
         wheelAt(editor,
                 400.0f,
                 200.0f,
-                juce::ModifierKeys(juce::ModifierKeys::ctrlModifier | juce::ModifierKeys::shiftModifier)),
+                juce::ModifierKeys(juce::ModifierKeys::commandModifier | juce::ModifierKeys::shiftModifier)),
         wheel);
     CHECK(editor.semitoneHeight() > before);
 }

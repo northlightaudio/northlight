@@ -90,7 +90,9 @@ On Linux the workers run `SCHED_FIFO` at priority 70, set directly when the user
 (with `SCHED_RESET_ON_FORK`, so reverting keeps that flag), caps the priority and
 requires a CPU-time limit on real-time threads (`RLIMIT_RTTIME`, set to rtkit's
 maximum). The disk thread gets nice -10 the same two ways. Workers block between
-batches, so the time limit only ends a worker stuck in one job. Diagnostics shows
+batches, so the time limit only ends a worker stuck in one job. On macOS the workers
+get the Mach time-constraint policy, with fixed numbers since the pool outlives device
+changes, and the disk thread the user-initiated quality of service. Diagnostics shows
 how many workers got real-time scheduling ("MMCSS" on Windows).
 
 No thread is ever killed. Each is told to stop and then waited for, however long
@@ -647,7 +649,8 @@ know nothing format-specific.
   the longer its decay, since a held note builds up in it. With no voice and no tail left,
   a block costs nothing. Its face reads `haar::Activity`, as Cirrus's reads its own.
 - **VST3** is hosted through JUCE. **CLAP** is hosted directly against its C ABI,
-  following its thread rules, with parameter events queued into the next block.
+  following its thread rules, with parameter events queued into the next block. On
+  macOS a `.clap` is a bundle; `hosting/ClapBundle.h` finds the library in it.
   Edits a plugin makes itself (its editor, its output events) reach the message
   thread through one `hosting::ParameterEditQueue`, a bounded multi-producer queue
   that never blocks (a VST3 listener can fire on any thread, the audio thread
@@ -782,7 +785,8 @@ blocked the message thread; now the longest stall is one plugin.
 ## User interface
 
 `ui::Theme` loads the design tokens: embedded at build time as the defaults, shipped
-beside the executable, and overridable per user. `ui::NorthlightLookAndFeel` draws
+beside the executable (in `Contents/Resources` of a macOS bundle; `ui/AssetFolder.h`), and
+overridable per user. `ui::NorthlightLookAndFeel` draws
 every stock control from the tokens, including the tactile layer of gradients, insets
 and glows (rendered once per size and colour into cached images). Dedicated
 components cover what stock controls cannot: fader, knob, meter, segmented control,

@@ -328,7 +328,7 @@ ArrangeView::MoveGesture::MoveGesture(ArrangeView& view, ArrangeClipPress press,
 void ArrangeView::MoveGesture::drag(const juce::MouseEvent& e, core::SamplePosition at)
 {
     // Ctrl can be pressed or let go mid-drag: what it is at the release counts.
-    copy_ = e.mods.isCtrlDown();
+    copy_ = e.mods.isCommandDown();
     v.setMouseCursor(copy_ && v.draggedFar_ ? juce::MouseCursor::CopyingCursor
                                             : juce::MouseCursor::DraggingHandCursor);
     // The dragged clip's new start snaps; the rest of the selection follows by the
@@ -408,7 +408,7 @@ void ArrangeView::MoveGesture::release(const juce::MouseEvent& e)
         v.emit(std::move(move.edit.commands), move.edit.name);
         v.notifySelection();
     }
-    else if (e.mods.isCtrlDown())
+    else if (e.mods.isCommandDown())
     {
         // Ctrl+click: toggle membership (the press added it if it was not in).
         if (wasSelected_)

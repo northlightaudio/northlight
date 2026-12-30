@@ -54,8 +54,8 @@ follows the C++ Core Guidelines.
 
 ### Language
 
-- C++20 on MSVC with `/permissive-`. Code should also compile with Clang, so a later
-  macOS port is not a rewrite: keep MSVC-only intrinsics inside `#if` blocks.
+- C++20 on MSVC with `/permissive-`. Code also compiles with GCC and Apple Clang,
+  which CI checks on Linux and macOS: keep MSVC-only intrinsics inside `#if` blocks.
 - Exceptions are for genuinely exceptional failures (a corrupt file, out of memory) on
   non-real-time threads. Never on a real-time thread, never for control flow.
 - A function that can fail returns its error (`std::optional` of the error, or of the

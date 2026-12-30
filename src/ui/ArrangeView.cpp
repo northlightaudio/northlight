@@ -442,7 +442,7 @@ void ArrangeView::selectTracks(const std::vector<core::Id>& tracks)
 void ArrangeView::pressTrack(core::Id id, juce::ModifierKeys mods, bool onControl)
 {
     markers_.clearSelection();
-    if (mods.isCtrlDown() || mods.isCommandDown())
+    if (mods.isCommandDown())
     {
         // Ctrl: in or out of the selection (the focus goes to the last one left).
         if (inTrackSet(id) && selectedTracks().size() > 1)
@@ -765,7 +765,7 @@ void ArrangeView::rebuildHeaders()
         { pressTrack(id, mods, onControl); };
         header->onClicked = [this](core::Id id, juce::ModifierKeys mods)
         {
-            if (!mods.isCtrlDown() && !mods.isCommandDown() && !mods.isShiftDown())
+            if (!mods.isCommandDown() && !mods.isShiftDown())
                 selectTracks({id});
         };
         header->onMonitorChanged = [this](core::Id id, core::MonitorMode mode)
@@ -809,7 +809,7 @@ void ArrangeView::rebuildHeaders()
         { pressTrack(id, mods, onControl); };
         header->onClicked = [this](core::Id id, juce::ModifierKeys mods)
         {
-            if (!mods.isCtrlDown() && !mods.isCommandDown() && !mods.isShiftDown())
+            if (!mods.isCommandDown() && !mods.isShiftDown())
                 selectTracks({id});
         };
         header->onCommand = [this](std::unique_ptr<core::Command> command)
@@ -1429,7 +1429,7 @@ void ArrangeView::mouseDownLanes(const juce::MouseEvent& e)
     {
         // MIDI clips move (Ctrl+drag: a copy) and trim.
         const ClipRef ref{hit.track->id, hit.midiClip->id, true};
-        if (e.mods.isShiftDown() || e.mods.isCtrlDown())
+        if (e.mods.isShiftDown() || e.mods.isCommandDown())
             select(ref, true);
         else if (!isSelected(ref))
         {
@@ -1444,7 +1444,7 @@ void ArrangeView::mouseDownLanes(const juce::MouseEvent& e)
                     select({hit.track->id, id, true}, true);
         ArrangeClipPress press{ref, {hit.midiClip->start, hit.midiClip->length}, {}, at, hit.row};
         if (hit.zone == Zone::move)
-            gesture_ = std::make_unique<MoveGesture>(*this, std::move(press), e.mods.isCtrlDown());
+            gesture_ = std::make_unique<MoveGesture>(*this, std::move(press), e.mods.isCommandDown());
         else
             gesture_ = std::make_unique<TrimGesture>(*this, std::move(press), hit.zone == Zone::trimLeft);
         repaint();
@@ -1467,7 +1467,7 @@ void ArrangeView::mouseDownLanes(const juce::MouseEvent& e)
     const ClipRef ref{hit.track->id, hit.clip->id};
     // Ctrl+drag on the body: a copy (Ctrl+click alone toggles the selection);
     // Ctrl+Shift+drag: the clip's gain; Alt+drag of the right edge: stretch.
-    const bool gain = e.mods.isCtrlDown() && e.mods.isShiftDown() && hit.zone == Zone::move;
+    const bool gain = e.mods.isCommandDown() && e.mods.isShiftDown() && hit.zone == Zone::move;
     const bool stretch = hit.zone == Zone::trimRight && e.mods.isAltDown();
     if (gain)
     {
@@ -1479,7 +1479,7 @@ void ArrangeView::mouseDownLanes(const juce::MouseEvent& e)
     }
     else if (e.mods.isShiftDown())
         select(ref, true);
-    else if (e.mods.isCtrlDown())
+    else if (e.mods.isCommandDown())
         select(ref, true); // toggle happens on mouse up if nothing was dragged
     else if (!isSelected(ref.track, ref.clip))
     {
@@ -1501,7 +1501,7 @@ void ArrangeView::mouseDownLanes(const juce::MouseEvent& e)
     else if (hit.zone == Zone::trimLeft || hit.zone == Zone::trimRight)
         gesture_ = std::make_unique<TrimGesture>(*this, std::move(press), hit.zone == Zone::trimLeft);
     else
-        gesture_ = std::make_unique<MoveGesture>(*this, std::move(press), e.mods.isCtrlDown());
+        gesture_ = std::make_unique<MoveGesture>(*this, std::move(press), e.mods.isCommandDown());
     repaint();
 }
 
@@ -1625,7 +1625,7 @@ void ArrangeView::mouseExit(const juce::MouseEvent&)
 }
 void ArrangeView::mouseWheelMove(const juce::MouseEvent& e, const juce::MouseWheelDetails& wheel)
 {
-    if (e.mods.isCtrlDown() || e.mods.isCommandDown())
+    if (e.mods.isCommandDown())
     {
         setZoom(view_.samplesPerPixel * TimelineViewport::wheelZoomFactor(wheel.deltaY),
                 std::max(headerWidth(), e.x));

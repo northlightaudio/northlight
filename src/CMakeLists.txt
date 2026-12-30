@@ -43,9 +43,18 @@ if(NORTHLIGHT_ASIO_EXTERNAL_SDK)
     target_include_directories(northlight_juce PRIVATE "${NORTHLIGHT_ASIO_SDK_DIR}/common")
 endif()
 
+# This target holds JUCE's sources and nothing else. On macOS they are Objective-C++
+# against whichever SDK Xcode brings, whose deprecations are JUCE's to follow, so
+# their warnings are off, and its headers count as system headers for our own code.
+set(northlight_juce_system "")
+if(APPLE)
+    target_compile_options(northlight_juce PRIVATE -w)
+    set(northlight_juce_system SYSTEM)
+endif()
+
 # Re-export what the modules put on this target so consumers see the same headers
 # and module settings without recompiling the module sources.
-target_include_directories(northlight_juce INTERFACE
+target_include_directories(northlight_juce ${northlight_juce_system} INTERFACE
     $<TARGET_PROPERTY:northlight_juce,INCLUDE_DIRECTORIES>)
 target_compile_definitions(northlight_juce INTERFACE
     $<TARGET_PROPERTY:northlight_juce,COMPILE_DEFINITIONS>)

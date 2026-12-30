@@ -59,9 +59,7 @@ class AudioSetupView::ChannelListModel final : public juce::ListBoxModel
 {
 public:
     // `numbered`: rows read "1: name" (device channels) rather than the name alone.
-    explicit ChannelListModel(const Theme& theme, bool numbered = true) : theme_(theme), numbered_(numbered)
-    {
-    }
+    explicit ChannelListModel(bool numbered = true) : numbered_(numbered) {}
 
     std::function<void()> onChanged;
     // Which row changed last (for lists keyed by name rather than index).
@@ -125,7 +123,6 @@ public:
     }
 
 private:
-    const Theme& theme_;
     bool numbered_ = true;
     int lastChanged_ = -1;
     std::vector<std::string> names_;
@@ -280,8 +277,8 @@ AudioSetupView::AudioSetupView(audio::AudioDeviceLayer& audio) : audio_(audio), 
     addAndMakeVisible(controlPanelButton_);
 
     // Channels
-    inputsModel_ = std::make_unique<ChannelListModel>(theme_);
-    outputsModel_ = std::make_unique<ChannelListModel>(theme_);
+    inputsModel_ = std::make_unique<ChannelListModel>();
+    outputsModel_ = std::make_unique<ChannelListModel>();
     inputsModel_->onChanged = [this] { channelsChanged(); };
     outputsModel_->onChanged = [this] { channelsChanged(); };
     for (auto* label : {&inputsLabel_, &outputsLabel_})
@@ -315,7 +312,7 @@ AudioSetupView::AudioSetupView(audio::AudioDeviceLayer& audio) : audio_(audio), 
     addAndMakeVisible(inputBusesView_);
 
     // MIDI
-    midiInputsModel_ = std::make_unique<ChannelListModel>(theme_, false);
+    midiInputsModel_ = std::make_unique<ChannelListModel>(false);
     midiInputsModel_->onChanged = [this] { midiChanged(); };
     for (auto* label : {&midiInputsLabel_, &midiOutputLabel_})
     {

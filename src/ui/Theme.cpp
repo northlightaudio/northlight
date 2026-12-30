@@ -1,6 +1,7 @@
 #include "ui/Theme.h"
 
 #include "core/Model.h"
+#include "ui/AssetFolder.h"
 
 #include <juce_core/juce_core.h>
 
@@ -65,13 +66,6 @@ void readString(const juce::var& object, const char* key, std::string& out)
 {
     if (object.isObject() && object.hasProperty(key) && object[key].isString())
         out = object[key].toString().toStdString();
-}
-
-juce::File executableAssets()
-{
-    return juce::File::getSpecialLocation(juce::File::currentExecutableFile)
-        .getParentDirectory()
-        .getChildFile("assets");
 }
 
 juce::Typeface::Ptr loadTypeface(const juce::File& file)
@@ -759,7 +753,7 @@ namespace
 {
 juce::var shippedTokens()
 {
-    const auto shipped = executableAssets().getChildFile("tokens.json");
+    const auto shipped = assetFolder().getChildFile("tokens.json");
     juce::var parsed;
     if (shipped.existsAsFile() && juce::JSON::parse(shipped.loadFileAsString(), parsed).wasOk() &&
         parsed.isObject())
@@ -776,7 +770,7 @@ void Theme::initialise(const juce::File& userOverride,
     current = defaults();
     std::string error;
     // The shipped file beside the executable (a newer token file without a rebuild).
-    const auto shipped = executableAssets().getChildFile("tokens.json");
+    const auto shipped = assetFolder().getChildFile("tokens.json");
     if (shipped.existsAsFile())
         applyText(shipped.loadFileAsString().toStdString(), current, error);
     // The overrides: only the keys each holds. Preferences last, as the latest
@@ -787,7 +781,7 @@ void Theme::initialise(const juce::File& userOverride,
     if (highContrast)
         applyHighContrast(current);
     // Bundled typefaces.
-    const auto fonts = executableAssets().getChildFile("fonts");
+    const auto fonts = assetFolder().getChildFile("fonts");
     current.fonts.ui = loadTypeface(fonts.getChildFile(juce::String(current.fonts.uiFile)));
     current.fonts.mono = loadTypeface(fonts.getChildFile(juce::String(current.fonts.monoFile)));
     current.fonts.legend = loadTypeface(fonts.getChildFile(juce::String(current.fonts.legendFile)));
@@ -803,7 +797,7 @@ void Theme::reloadColours(const juce::File& userOverride,
 {
     Theme fresh = defaults();
     std::string error;
-    const auto shipped = executableAssets().getChildFile("tokens.json");
+    const auto shipped = assetFolder().getChildFile("tokens.json");
     if (shipped.existsAsFile())
         applyText(shipped.loadFileAsString().toStdString(), fresh, error);
     for (const auto& file : {userOverride, preferencesOverride})

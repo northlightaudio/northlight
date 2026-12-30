@@ -19,6 +19,14 @@
 #include <unistd.h>
 
 #include <algorithm>
+#elif defined(__APPLE__)
+#include <mach/mach.h>
+#include <mach/mach_time.h>
+#include <mach/thread_policy.h>
+#include <pthread.h>
+#include <pthread/qos.h>
+
+#include <cstdint>
 #endif
 
 namespace northlight::rt
@@ -43,6 +51,31 @@ bool setFifoDirectly(int priority) noexcept
     return sched_setscheduler(0, SCHED_FIFO, &param) == 0;
 }
 } // namespace
+#elif defined(__APPLE__)
+namespace
+{
+// Mach measures a time constraint in its own clock's ticks.
+std::uint32_t machTicks(double milliseconds, const mach_timebase_info_data_t& timebase) noexcept
+{
+    return static_cast<std::uint32_t>(milliseconds * 1.0e6 * timebase.denom / timebase.numer);
+}
+
+bool setTimeConstraint() noexcept
+{
+    mach_timebase_info_data_t timebase{};
+    if (mach_timebase_info(&timebase) != KERN_SUCCESS || timebase.numer == 0)
+        return false;
+    thread_time_constraint_policy_data_t policy{};
+    policy.period = machTicks(workerPeriodMs, timebase);
+    policy.computation = machTicks(workerComputationMs, timebase);
+    policy.constraint = machTicks(workerConstraintMs, timebase);
+    policy.preemptible = TRUE;
+    return thread_policy_set(pthread_mach_thread_np(pthread_self()),
+                             THREAD_TIME_CONSTRAINT_POLICY,
+                             reinterpret_cast<thread_policy_t>(&policy),
+                             THREAD_TIME_CONSTRAINT_POLICY_COUNT) == KERN_SUCCESS;
+}
+} // namespace
 #endif
 
 ScopedProAudioThread::ScopedProAudioThread() noexcept
@@ -56,6 +89,8 @@ ScopedProAudioThread::ScopedProAudioThread() noexcept
         SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_TIME_CRITICAL);
 #elif defined(__linux__)
     realtime_ = setFifoDirectly(realtimePriority) || rtkit::makeCurrentThreadRealtime(realtimePriority) > 0;
+#elif defined(__APPLE__)
+    realtime_ = setTimeConstraint();
 #endif
 }
 
@@ -73,6 +108,15 @@ ScopedProAudioThread::~ScopedProAudioThread() noexcept
         const int resetOnFork = current >= 0 ? (current & SCHED_RESET_ON_FORK) : 0;
         sched_param param{};
         sched_setscheduler(0, SCHED_OTHER | resetOnFork, &param);
+    }
+#elif defined(__APPLE__)
+    if (realtime_)
+    {
+        thread_standard_policy_data_t policy{};
+        thread_policy_set(pthread_mach_thread_np(pthread_self()),
+                          THREAD_STANDARD_POLICY,
+                          reinterpret_cast<thread_policy_t>(&policy),
+                          THREAD_STANDARD_POLICY_COUNT);
     }
 #endif
 }
@@ -96,6 +140,8 @@ void raiseDiskThreadPriority() noexcept
     const auto thread = static_cast<id_t>(syscall(SYS_gettid));
     if (setpriority(PRIO_PROCESS, thread, diskThreadNice) != 0)
         rtkit::makeCurrentThreadHighPriority(diskThreadNice);
+#elif defined(__APPLE__)
+    pthread_set_qos_class_self_np(QOS_CLASS_USER_INITIATED, 0);
 #endif
 }
 

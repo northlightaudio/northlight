@@ -138,7 +138,7 @@ void NumericField::mouseDrag(const juce::MouseEvent& e)
     }
     if (!dragged_)
         return;
-    const double perPixel = e.mods.isShiftDown() ? 0.1 : e.mods.isCtrlDown() ? 10.0 : 1.0;
+    const double perPixel = e.mods.isShiftDown() ? 0.1 : e.mods.isCommandDown() ? 10.0 : 1.0;
     setValue(dragStartValue_ + static_cast<double>(dragStartY_ - e.y) * perPixel * step_,
              juce::sendNotification);
 }
@@ -205,9 +205,9 @@ bool NumericField::keyPressed(const juce::KeyPress& key)
         return false;
     if (onKey && onKey(key))
         return true;
-    const double scale = key.getModifiers().isShiftDown()  ? 0.1
-                         : key.getModifiers().isCtrlDown() ? 10.0
-                                                           : 1.0;
+    const double scale = key.getModifiers().isShiftDown()     ? 0.1
+                         : key.getModifiers().isCommandDown() ? 10.0
+                                                              : 1.0;
     if (key == juce::KeyPress::upKey)
         stepBy(scale);
     else if (key == juce::KeyPress::downKey)

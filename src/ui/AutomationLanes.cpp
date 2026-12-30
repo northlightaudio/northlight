@@ -994,7 +994,7 @@ void AutomationLanes::mouseDown(const juce::MouseEvent& e)
     {
         auto points = sameLane ? selected_ : std::vector<int>{};
         const bool in = std::find(points.begin(), points.end(), index) != points.end();
-        if (e.mods.isCtrlDown() || e.mods.isCommandDown())
+        if (e.mods.isCommandDown())
         {
             // Ctrl+click: in or out of the selection, no drag.
             if (in)
@@ -1028,7 +1028,7 @@ void AutomationLanes::mouseDown(const juce::MouseEvent& e)
         repaint();
         return;
     }
-    if (e.mods.isShiftDown() || e.mods.isCtrlDown() || e.mods.isCommandDown())
+    if (e.mods.isShiftDown() || e.mods.isCommandDown())
     {
         // A marquee over empty space adds what it takes in to the selection.
         mode_ = Mode::marquee;

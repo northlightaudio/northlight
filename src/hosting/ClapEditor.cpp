@@ -5,6 +5,8 @@
 #define WIN32_LEAN_AND_MEAN
 #endif
 #include <windows.h>
+#elif JUCE_MAC
+#include "hosting/ClapHostView.h"
 #endif
 
 namespace northlight::hosting
@@ -13,7 +15,7 @@ namespace northlight::hosting
 ClapEditor::ClapEditor(hosting::HostedClapPlugin& plugin) : plugin_(plugin)
 {
     setOpaque(true);
-#if JUCE_WINDOWS
+#if JUCE_WINDOWS || JUCE_MAC
     addAndMakeVisible(host_);
 #endif
     setSize(400, 300);
@@ -27,6 +29,10 @@ ClapEditor::~ClapEditor()
     host_.setHWND(nullptr);
     if (child_ != nullptr)
         DestroyWindow(static_cast<HWND>(child_));
+#elif JUCE_MAC
+    host_.setView(nullptr);
+    if (child_ != nullptr)
+        releaseClapHostView(child_);
 #endif
     child_ = nullptr;
 }
@@ -39,10 +45,11 @@ void ClapEditor::parentHierarchyChanged()
 
 void ClapEditor::open()
 {
-#if JUCE_WINDOWS
+#if JUCE_WINDOWS || JUCE_MAC
     auto* peer = getPeer();
     if (peer == nullptr || opened_)
         return;
+#if JUCE_WINDOWS
     auto* parent = static_cast<HWND>(peer->getNativeHandle());
     // A plain child window JUCE positions over this component; the plugin's GUI
     // becomes its child.
@@ -61,6 +68,10 @@ void ClapEditor::open()
     if (child_ == nullptr)
         return;
     host_.setHWND(child_);
+#else
+    child_ = createClapHostView(std::max(1, getWidth()), std::max(1, getHeight()));
+    host_.setView(child_);
+#endif
     int w = 0, h = 0;
     const double scale = peer->getPlatformScaleFactor();
     if (plugin_.openEditor(child_, scale, w, h))
@@ -78,7 +89,7 @@ void ClapEditor::open()
 
 void ClapEditor::resized()
 {
-#if JUCE_WINDOWS
+#if JUCE_WINDOWS || JUCE_MAC
     host_.setBounds(getLocalBounds());
 #endif
     if (opened_)

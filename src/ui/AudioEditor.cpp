@@ -1478,14 +1478,14 @@ void AudioEditor::mouseDown(const juce::MouseEvent& e)
                 note = join;
             if (note == nullptr)
             {
-                if (!e.mods.isShiftDown() && !e.mods.isCtrlDown())
+                if (!e.mods.isShiftDown() && !e.mods.isCommandDown())
                     selection_.clear();
                 drag_ = Drag::lasso;
                 lasso_ = {};
                 repaint();
                 return;
             }
-            if (e.mods.isCtrlDown())
+            if (e.mods.isCommandDown())
             {
                 if (isSelected(note->id))
                     std::erase(selection_, note->id);
@@ -1569,7 +1569,7 @@ void AudioEditor::mouseDrag(const juce::MouseEvent& e)
             const auto s1 = recordedForX(static_cast<float>(lasso_.getRight()));
             const float c0 = centsForY(static_cast<float>(lasso_.getBottom())),
                         c1 = centsForY(static_cast<float>(lasso_.getY()));
-            if (!e.mods.isShiftDown() && !e.mods.isCtrlDown())
+            if (!e.mods.isShiftDown() && !e.mods.isCommandDown())
                 selection_.clear();
             for (const auto& n : cl->vocal.notes)
                 if (n.end > s0 && n.start < s1 && n.target + 50.0f > c0 && n.target - 50.0f < c1 &&
@@ -1870,14 +1870,14 @@ void AudioEditor::mouseDoubleClick(const juce::MouseEvent& e)
 void AudioEditor::mouseWheelMove(const juce::MouseEvent& e, const juce::MouseWheelDetails& wheel)
 {
     // Ctrl+Shift+wheel (or Alt+wheel) zooms the pitches around the pointer.
-    if (mode_ == Mode::pitch && ((e.mods.isCtrlDown() && e.mods.isShiftDown()) || e.mods.isAltDown()))
+    if (mode_ == Mode::pitch && ((e.mods.isCommandDown() && e.mods.isShiftDown()) || e.mods.isAltDown()))
     {
         const float delta = wheel.deltaY != 0.0f ? wheel.deltaY : wheel.deltaX;
         zoomPitch(static_cast<float>(1.0 / TimelineViewport::wheelZoomFactor(delta)),
                   static_cast<float>(e.y));
         return;
     }
-    if (e.mods.isCtrlDown())
+    if (e.mods.isCommandDown())
     {
         const auto zoomed = view().wheelZoomed(wheel.deltaY, e.x, 1.0, 100000.0);
         samplesPerPixel_ = zoomed.samplesPerPixel;
