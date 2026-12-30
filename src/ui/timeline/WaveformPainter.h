@@ -7,6 +7,7 @@
 #include <juce_graphics/juce_graphics.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <optional>
 
@@ -60,6 +61,33 @@ struct WaveColumn
     bool lit = true;
 };
 
+// The columns of one channel, each a soft-edged fill. In Direct2D a fill per column is
+// what a wide waveform costs, and one batch of rectangles costs far less, but the first
+// batch of each waveform makes Direct2D flush (about 0.5 ms), so only a wide one gains;
+// short clips and the strip behind the playhead are quicker a fill at a time
+// (docs/ui-performance.md). A batch also has hard edges, so each column in it is a solid
+// part on whole device pixels and a pixel at either end as faint as the column covers it,
+// batched by how faint: the same look to within 1/16 of its strength. At a fractional
+// display scale the two would differ side by side, so there it is always a fill each.
+class WaveformBatch
+{
+public:
+    WaveformBatch(juce::Graphics& g, const WaveformStyle& style, int columns);
+    void add(int x, float top, float height, bool lit);
+    void flush();
+
+private:
+    static constexpr int worthBatching = 256; // columns
+    static constexpr int levels = 8;          // of coverage; the last is solid
+    void addPixels(int x, float y, float height, float cover, bool lit);
+
+    juce::Graphics& g_;
+    juce::Colour lit_, dim_;
+    float scale_; // device pixels to a unit
+    bool batched_;
+    std::array<std::array<juce::RectangleList<float>, levels>, 2> pixels_;
+};
+
 // Draws `channels` lanes stacked in `area`, the columns [fromX, toX); column(ch, x)
 // gives each column's peaks.
 template <typename Column>
@@ -76,6 +104,7 @@ void paintWaveform(juce::Graphics& g,
     toX = std::min(toX, area.getRight());
     const float laneHeight = static_cast<float>(area.getHeight()) / static_cast<float>(channels);
     const float half = laneHeight * style.heightFraction;
+    WaveformBatch batch(g, style, toX - fromX);
     for (int ch = 0; ch < channels; ++ch)
     {
         const float mid = static_cast<float>(area.getY()) + laneHeight * (static_cast<float>(ch) + 0.5f);
@@ -84,22 +113,15 @@ void paintWaveform(juce::Graphics& g,
             g.setColour(*style.centre);
             g.fillRect(static_cast<float>(area.getX()), mid, static_cast<float>(area.getWidth()), 1.0f);
         }
-        bool lit = true;
-        g.setColour(style.lit);
         for (int x = fromX; x < toX; ++x)
         {
             paintstats::counters().waveColumns++;
             const WaveColumn c = column(ch, x);
-            if (c.lit != lit)
-            {
-                lit = c.lit;
-                g.setColour(lit ? style.lit : style.dim);
-            }
             const float top = mid - std::clamp(c.maximum * c.level, -1.0f, 1.0f) * half;
             const float bottom = mid - std::clamp(c.minimum * c.level, -1.0f, 1.0f) * half;
-            g.fillRect(
-                static_cast<float>(x), std::min(top, bottom), 1.0f, std::max(1.0f, std::abs(bottom - top)));
+            batch.add(x, std::min(top, bottom), std::max(1.0f, std::abs(bottom - top)), c.lit);
         }
+        batch.flush();
     }
 }
 

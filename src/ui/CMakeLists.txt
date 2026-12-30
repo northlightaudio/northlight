@@ -186,6 +186,7 @@ add_library(northlight_ui STATIC
     timeline/TimeGrid.h
     timeline/TimeGrid.cpp
     timeline/WaveformPainter.h
+    timeline/WaveformPainter.cpp
     timeline/ClipPainter.h
     timeline/ClipPainter.cpp
     arrange/ArrangeGestures.h

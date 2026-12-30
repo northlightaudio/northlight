@@ -77,7 +77,21 @@ CI:
 | A hover's repaint | ≤ 1.5 ms | Amp 0.5 ms |
 | A frame's repaint | ≤ 6 ms | Patina 3.5 ms (six live windows) |
 | A playhead frame (arrange view, piano roll) | ≤ 1 ms | 0.01 ms |
-| Retimed clips against the same clips unedited | ≤ 1.25× + 1 ms | the same (19.4 ms each: 16 full-width waveforms, over the full-paint budget with or without edits) |
+| Retimed clips against the same clips unedited | ≤ 1.25× + 1 ms | the same |
+
+**Over budget: a whole arrange view full of waveforms.** The 16 × 20 clips timed against
+the full-paint budget have no media, so they draw no waveforms. With waveforms the same
+view takes about 25 ms (16 ms as 16 full-width clips), printed by the test and not
+judged. A playhead frame over them is 0.5 ms. What was measured on the way, all in
+Direct2D at 200%:
+
+- A fill per column costs about 0.7 µs, and a view has some 18,000 of them.
+- One batch of rectangles for a clip (`ui::WaveformBatch`) took 16 full-width clips from
+  24 to 16 ms, but JUCE reuses its batches, and the first one of each clip makes
+  Direct2D flush: 0.5 ms. For 16 × 20 clips that is 38 ms against 25, so only waveforms of
+  256 columns and more are batched, at whole display scales.
+- An image or a path per clip costs the same as a batch. What would go further is
+  keeping each clip's drawn waveform between paints, or drawing a lane's together.
 
 ## 3. Frame benchmarks (`scripts/perf.ps1`)
 

@@ -53,6 +53,7 @@ add_executable(northlight_juce_tests
     TimelinePartsTests.cpp
     TimelineWorkBudgetTests.cpp
     TimeEditingTests.cpp
+    WaveformPainterTests.cpp
     TimingViewTests.cpp
     WellsTests.cpp
     MixerViewTests.cpp

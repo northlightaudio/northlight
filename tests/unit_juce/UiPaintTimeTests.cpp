@@ -285,6 +285,28 @@ TEST_CASE("A retimed vocal paints within the time budgets", "[.painttime]")
     std::printf("%-22s %9.2f   (as recorded %.2f)\n", "arrange (16 retimed)", retimed, recorded);
     CHECK(retimed <= 1.25 * recorded + 1.0);
 
+    // Short clips, and the strip a playhead frame repaints, with their waveforms.
+    auto cut = plain;
+    for (auto& track : cut.tracks)
+    {
+        const auto whole = track.clips[0];
+        track.clips.clear();
+        for (int k = 0; k < 20; ++k)
+        {
+            auto piece = whole;
+            piece.id = whole.id * 1000 + static_cast<core::Id>(k);
+            piece.length = length / 20;
+            piece.start = piece.sourceOffset = k * piece.length;
+            track.clips.push_back(piece);
+        }
+    }
+    const juce::RectangleList<int> strip(juce::Rectangle<int>(700, 0, 3, 900));
+    arrange.setProject(&cut);
+    const double shortClips = medianPaintMs(arrange, view, 31);
+    const double shortStrip = medianPaintMs(arrange, strip, 31);
+    std::printf("%-22s %9.2f %9s %9.2f\n", "arrange (16x20 waves)", shortClips, "", shortStrip);
+    CHECK(shortStrip <= 1.0);
+
     ui::AudioEditor editor(peaks, vocal);
     editor.setSize(1200, 500);
     editor.setClip(&project, 1, 1000);
