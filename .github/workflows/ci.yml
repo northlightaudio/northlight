@@ -285,3 +285,83 @@ jobs:
       - name: Test (paced, one at a time)
         if: always() && steps.build.outcome == 'success'
         run: ctest --preset macos-ci --label-regex paced --parallel 1
+
+  # The app itself, for people with a Mac to try: a Release build, as the build above
+  # has the real-time checks on, and those end the app when one fails. Only once the
+  # tests have passed.
+  macos-app:
+    name: macOS app (arm64)
+    needs: macos
+    runs-on: macos-26
+    timeout-minutes: 60
+    env:
+      SCCACHE_DIR: ${{ github.workspace }}/.sccache
+      SCCACHE_CACHE_SIZE: 1G
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install Ninja
+        run: command -v ninja || brew install ninja
+
+      - name: Set up sccache
+        uses: mozilla-actions/sccache-action@v0.0.11
+        with:
+          version: v0.18.0
+
+      - name: Cache fetched dependencies
+        uses: actions/cache@v6
+        with:
+          path: build/macos-release/_deps
+          key: deps-macos-release-${{ hashFiles('CMakeLists.txt') }}
+
+      - name: Cache compiled files
+        uses: actions/cache@v6
+        with:
+          path: .sccache
+          key: sccache-macos-release-${{ github.sha }}
+          restore-keys: sccache-macos-release-
+
+      - name: Build
+        run: |
+          cmake --preset macos-release -DNORTHLIGHT_BUILD_TESTS=OFF -DNORTHLIGHT_PCH=OFF -DNORTHLIGHT_COMPILER_CACHE=ON
+          cmake --build --preset macos-release --parallel
+          sccache --stop-server
+
+      - name: Package
+        run: sh scripts/package-macos.sh --skip-build
+
+      # Unpacks the zip and opens the app from it, as a tester would; it draws its
+      # window and quits. macOS has no `timeout`, so Perl's alarm ends one that hangs.
+      - name: Check that the packaged app opens
+        id: opens
+        run: |
+          mkdir -p "$RUNNER_TEMP/try" "$RUNNER_TEMP/screenshots"
+          ditto -x -k build/macos-release/dist/*.zip "$RUNNER_TEMP/try"
+          codesign --verify --deep --strict "$RUNNER_TEMP/try/Northlight.app"
+          perl -e 'alarm shift; exec @ARGV or die' 180 \
+            "$RUNNER_TEMP/try/Northlight.app/Contents/MacOS/Northlight" \
+            --no-splash --capture "$RUNNER_TEMP/screenshots"
+          ls -l "$RUNNER_TEMP/screenshots"
+          ls "$RUNNER_TEMP/screenshots"/*.png > /dev/null
+
+      - name: Show the crash report
+        if: failure() && steps.opens.outcome == 'failure'
+        run: python3 scripts/show-macos-crash.py
+
+      - name: Keep the screenshots
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: northlight-macos-screenshots
+          path: ${{ runner.temp }}/screenshots/*.png
+          if-no-files-found: ignore
+          retention-days: 14
+
+      - name: Keep the app
+        uses: actions/upload-artifact@v7
+        with:
+          name: northlight-macos-arm64
+          path: build/macos-release/dist/*
+          if-no-files-found: error
+          retention-days: 30

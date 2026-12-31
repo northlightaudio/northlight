@@ -20,9 +20,9 @@ direction.
 - macOS, and full Linux support. The platform-specific parts sit behind a seam so
   a port stays possible. Since 0.1.0-beta.2 there is an experimental Linux
   AppImage, but CLAP plugin windows, crash reports and plugin crash containment
-  are still Windows only. CI builds and tests the code on macOS, but there is no
-  macOS app to download ([building.md](building.md#macos-experimental) lists what is
-  missing).
+  are still Windows only. CI builds and tests the code on macOS and keeps the app
+  for testers, but there is no macOS release
+  ([building.md](building.md#macos-experimental) lists what is missing).
 - Video, notation, cloud collaboration.
 - VST2, AAX and AU hosting.
 

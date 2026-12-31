@@ -128,8 +128,8 @@ What is missing on Linux:
 
 CI builds the tree on an Apple silicon runner with Apple Clang, warnings as errors and
 no precompiled headers (the `macos-ci` preset), and runs the tests. There is no macOS
-download, and nobody has used the app on a Mac yet: the audio, the plugin windows and
-the look of the app there are unchecked.
+release, only a [test build](#macos-test-build) from CI, and nobody has used the app on
+a Mac yet: the audio, the plugin windows and the look of the app there are unchecked.
 
 You need Xcode 26 (or its command line tools), CMake 3.28 or later, Ninja and Python 3.
 
@@ -156,7 +156,26 @@ What is missing on macOS:
 - Audio Unit plugins are not hosted; VST3 and CLAP are.
 - Crash containment around plugin calls, crash reports, and the "reduce motion" and
   high-contrast system settings, as on Linux.
-- Packaging, signing and notarization.
+- A release package, signing with an Apple developer certificate and notarization.
+
+### macOS test build
+
+Once the tests pass on macOS, CI's `macos-app` job runs `scripts/package-macos.sh`, which
+builds the `macos-release` preset (real-time checks off) and zips the app into
+`build/macos-release/dist`. The job opens the packaged app to check that it starts, and
+keeps two artifacts on the run's page on GitHub (Actions > CI > the run > Artifacts;
+downloading one needs a GitHub account):
+
+- `northlight-macos-arm64`, for 30 days: the app, for Apple silicon and macOS 13.3 or
+  later.
+- `northlight-macos-screenshots`, for 14 days: the window as the job saw it.
+
+The app has only an ad hoc signature, so macOS blocks it the first time. To open it:
+
+1. Unzip the download, and the zip inside it, and move Northlight to Applications.
+2. Open it, and close the warning.
+3. In System Settings > Privacy & Security, choose Open Anyway beside Northlight.
+4. Allow the microphone when asked, or inputs record silence.
 
 ## Options
 
