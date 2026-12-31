@@ -123,6 +123,9 @@ TEST_CASE("Dragging across Haar's sea sets the beating and up it the balance, as
 TEST_CASE("Haar's face moves only its sea while a note sounds, and rests when none does", "[ui][haar]")
 {
     const juce::ScopedJuceInitialiser_GUI juceInit;
+    // With reduced motion the sea does not drift, whatever this machine asks for.
+    const bool reduced = ui::Theme::dark().motion.reduceMotion;
+    ui::Theme::setReduceMotion(false);
     Rig rig;
     rig.live->setParameter(ha::rise, 0.01f);
     rig.live->setParameter(ha::fall, 0.05f);
@@ -150,4 +153,5 @@ TEST_CASE("Haar's face moves only its sea while a note sounds, and rests when no
     rig.play(none, 30);
     CHECK(recorder->area.isEmpty());
     rig.card->setCachedComponentImage(nullptr);
+    ui::Theme::setReduceMotion(reduced);
 }
