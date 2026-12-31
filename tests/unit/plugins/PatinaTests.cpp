@@ -324,15 +324,20 @@ TEST_CASE("Crush reduces bits and rate, with and without the converter's filters
         return play(*p, toneHz, 0.5f, 0.5);
     };
     const size_t from = static_cast<size_t>(0.1 * rate);
+    // Compared to well under a 16-bit step: a processor that multiplies and adds in one
+    // operation (Apple silicon) leaves rounding in the output's flat tilt filters.
+    const auto stepped = [](float x) { return std::lround(x * 131072.0f); };
     // Four bits, full rate, no filters: a handful of levels.
     const auto bits = crushed(4.0f, 48000.0f, pa::hard, 300.0);
-    std::set<float> levels(bits.l.begin() + static_cast<long>(from), bits.l.end());
+    std::set<long> levels;
+    for (size_t i = from; i < bits.l.size(); ++i)
+        levels.insert(stepped(bits.l[i]));
     CHECK(levels.size() <= 17);
     // 4 kHz, no filters: each value held for 12 samples.
     const auto held = crushed(16.0f, 4000.0f, pa::hard, 300.0);
     int changes = 0;
     for (size_t i = from + 1; i < held.l.size(); ++i)
-        changes += held.l[i] != held.l[i - 1] ? 1 : 0;
+        changes += std::abs(held.l[i] - held.l[i - 1]) > 1.0e-5f ? 1 : 0;
     const double expected = static_cast<double>(held.l.size() - from) / 12.0;
     CHECK(changes == Approx(expected).epsilon(0.05));
     // A 10 kHz tone at a 16 kHz rate folds to 6 kHz unfiltered; the filtered
