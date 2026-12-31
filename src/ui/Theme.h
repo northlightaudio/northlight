@@ -312,6 +312,10 @@ struct Theme
     static void initialise(const juce::File& userOverride = {},
                            const juce::File& preferencesOverride = {},
                            bool highContrast = false);
+    // Lets the bundled typefaces go. Call last at shutdown: the theme is a static, and a
+    // typeface destroyed as the process exits outlives what it needs (on macOS, a lock
+    // JUCE has destroyed by then, which ends the app with a crash).
+    static void releaseTypefaces();
     // Loads the colours (and the hardware inks) again from the same sources, into
     // the current theme (whose address every view holds), leaving everything else:
     // the accent and contrast apply while the app runs. The owner then repaints.

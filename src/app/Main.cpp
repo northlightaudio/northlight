@@ -204,6 +204,7 @@ public:
         settings_.reset();
         juce::LookAndFeel::setDefaultLookAndFeel(nullptr);
         lookAndFeel_.reset();
+        ui::Theme::releaseTypefaces();
     }
 
     // The app menu's Quit, and Windows ending the session (WM_QUERYENDSESSION):

@@ -791,6 +791,14 @@ void Theme::initialise(const juce::File& userOverride,
         loadTypeface(fonts.getChildFile(juce::String(current.fonts.displayItalicFile)));
 }
 
+void Theme::releaseTypefaces()
+{
+    auto& fonts = current.fonts;
+    for (auto* typeface :
+         {&fonts.ui, &fonts.mono, &fonts.legend, &fonts.legendBold, &fonts.display, &fonts.displayItalic})
+        *typeface = nullptr;
+}
+
 void Theme::reloadColours(const juce::File& userOverride,
                           const juce::File& preferencesOverride,
                           bool highContrast)
