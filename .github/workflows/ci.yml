@@ -334,6 +334,7 @@ jobs:
       # Unpacks the zip and opens the app from it, as a tester would; it draws its
       # window and quits. macOS has no `timeout`, so Perl's alarm ends one that hangs.
       - name: Check that the packaged app opens
+        id: opens
         run: |
           mkdir -p "$RUNNER_TEMP/try" "$RUNNER_TEMP/screenshots"
           ditto -x -k build/macos-release/dist/*.zip "$RUNNER_TEMP/try"
@@ -343,6 +344,10 @@ jobs:
             --no-splash --capture "$RUNNER_TEMP/screenshots"
           ls -l "$RUNNER_TEMP/screenshots"
           ls "$RUNNER_TEMP/screenshots"/*.png > /dev/null
+
+      - name: Show the crash report
+        if: failure() && steps.opens.outcome == 'failure'
+        run: python3 scripts/show-macos-crash.py
 
       - name: Keep the screenshots
         if: always()
