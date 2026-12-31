@@ -347,11 +347,12 @@ delay, so imported media stays aligned to the sample.
 
 Every `juce::AudioFormatManager` that opens media is filled by
 `audio::registerMediaFormats`: JUCE's WAV, AIFF, FLAC and Ogg readers, and MP3 through
-`audio::Mp3AudioFormat` (minimp3). Streaming, waveform blocks and the resampling
-reader all read at arbitrary positions, so a reader must give the same samples at a
-position whether it got there by reading on or by seeking. minimp3 seeks to the exact
-sample through a frame index and trims the encoder delay and padding a LAME/Xing
-header records, so sample 0 is the first sample the encoder was given. JUCE's
+`audio::Mp3AudioFormat` (minimp3). On macOS it comes before Core Audio, which also opens
+MP3 files but does not always trim the encoder delay. Streaming, waveform blocks and the
+resampling reader all read at arbitrary positions, so a reader must give the same
+samples at a position whether it got there by reading on or by seeking. minimp3 seeks to
+the exact sample through a frame index and trims the encoder delay and padding a
+LAME/Xing header records, so sample 0 is the first sample the encoder was given. JUCE's
 Windows Media codec is turned off (`JUCE_USE_WINDOWS_MEDIA_FORMAT=0`).
 
 Waveform peaks are min/max mipmaps built on a background thread at the project rate
