@@ -2,6 +2,7 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include <chrono>
 #include <filesystem>
 #include <system_error>
 
@@ -9,9 +10,8 @@ using namespace northlight;
 
 TEST_CASE("A crash report is written, listed until acknowledged, then set aside", "[app][crash]")
 {
-    const auto folder =
-        std::filesystem::temp_directory_path() / "northlight-crash-tests" /
-        std::to_string(std::filesystem::file_time_type::clock::now().time_since_epoch().count());
+    const auto folder = std::filesystem::temp_directory_path() / "northlight-crash-tests" /
+                        std::to_string(std::chrono::steady_clock::now().time_since_epoch().count());
     CHECK(crash::pending(folder).empty()); // no folder yet
 #if defined(_WIN32)
     const auto dump = crash::writeReportNow(folder);

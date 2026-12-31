@@ -23,6 +23,10 @@ void countingHandler(const Violation& v) noexcept
     lastKind.store(v.kind, std::memory_order_relaxed);
 }
 
+// A compiler may drop an allocation nothing else can see (Clang does). Publishing its
+// address keeps it.
+void* volatile published = nullptr;
+
 struct HandlerScope
 {
     ViolationHandler previous;
@@ -103,6 +107,7 @@ TEST_CASE("Allocation on a real-time thread is reported", "[rt]")
     {
         ScopedRealtimeSection section;
         auto inside = std::make_unique<int>(2);
+        published = inside.get();
         afterAlloc = violationCount;
         kindAfterAlloc = lastKind;
         inside.reset();
@@ -132,6 +137,7 @@ TEST_CASE("Over-aligned allocation on a real-time thread is reported", "[rt]")
     {
         ScopedRealtimeSection section;
         auto p = std::make_unique<Wide>();
+        published = p.get();
         afterAlloc = violationCount;
         p.reset();
         afterFree = violationCount;

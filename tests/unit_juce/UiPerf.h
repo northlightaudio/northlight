@@ -218,7 +218,9 @@ public:
         const int w = juce::roundToInt(static_cast<float>(card_->getWidth()) * scale);
         const int h = juce::roundToInt(static_cast<float>(card_->getHeight()) * scale);
         if (image_.getWidth() != w || image_.getHeight() != h)
-            image_ = juce::Image(juce::Image::ARGB, w, h, true);
+            // In software: macOS's own renderer answers "is this in the clip?" from the
+            // bounds of all the repainted areas together, which would count words between them.
+            image_ = juce::Image(juce::Image::ARGB, w, h, true, juce::SoftwareImageType());
         if (region.isEmpty())
             return 0;
         const auto before = ui::paintstats::counters().wordsSet;

@@ -22,11 +22,11 @@ std::vector<int> notesOf(const p::ChordNotes& c)
 TEST_CASE("A chord by shape is inverted and voiced", "[plugins][midi][chord]")
 {
     using namespace p::chord;
-    CHECK(notesOf(byShape(60, major, 0, Voicing::close)) == std::vector<int>{60, 64, 67});
+    CHECK(notesOf(byShape(60, p::chord::major, 0, Voicing::close)) == std::vector<int>{60, 64, 67});
     CHECK(notesOf(byShape(60, minor7, 0, Voicing::close)) == std::vector<int>{60, 63, 67, 70});
-    CHECK(notesOf(byShape(60, major, 1, Voicing::close)) == std::vector<int>{64, 67, 72});
+    CHECK(notesOf(byShape(60, p::chord::major, 1, Voicing::close)) == std::vector<int>{64, 67, 72});
     CHECK(notesOf(byShape(60, major7, 0, drop2)) == std::vector<int>{55, 60, 64, 71});
-    CHECK(notesOf(byShape(60, major, 0, Voicing::open)) == std::vector<int>{60, 67, 76});
+    CHECK(notesOf(byShape(60, p::chord::major, 0, Voicing::open)) == std::vector<int>{60, 67, 76});
 }
 
 TEST_CASE("A chord in the key stacks the scale's thirds from the key pressed", "[plugins][midi][chord]")
@@ -124,12 +124,13 @@ TEST_CASE("Chords are named by root and quality, with the bass after a slash", "
 {
     using p::chordName;
     using namespace p::chord;
-    CHECK(chordName(0, byShape(60, major, 0, Voicing::close)) == "C");
-    CHECK(chordName(2, byShape(62, minor, 0, Voicing::close)) == "Dm");
+    CHECK(chordName(0, byShape(60, p::chord::major, 0, Voicing::close)) == "C");
+    CHECK(chordName(2, byShape(62, p::chord::minor, 0, Voicing::close)) == "Dm");
     CHECK(chordName(0, byShape(60, major7, 0, Voicing::close)) == "Cmaj7");
     CHECK(chordName(7, byShape(67, dominant7, 0, Voicing::close)) == "G7");
-    CHECK(chordName(0, byShape(60, major, 1, Voicing::close)) == "C/E"); // first inversion
-    CHECK(chordName(10, byShape(70, major, 0, Voicing::close)) == "Bb"); // flats, as charts spell them
+    CHECK(chordName(0, byShape(60, p::chord::major, 1, Voicing::close)) == "C/E"); // first inversion
+    // Flats, as charts spell them.
+    CHECK(chordName(10, byShape(70, p::chord::major, 0, Voicing::close)) == "Bb");
     CHECK(chordName(11, byShape(71, diminished, 0, Voicing::close)) == "Bdim");
 }
 
